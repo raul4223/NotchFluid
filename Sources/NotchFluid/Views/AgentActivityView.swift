@@ -5,17 +5,27 @@ private func clock(_ t: TimeInterval) -> String {
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
-/// Asa esquerda: logos (até 3, sobrepostos) do agente rodando.
+/// Asa esquerda: um logo por agente rodando (até 3), lado a lado e sem sobrepor.
+/// Duas sessões do mesmo agente mostram o logo uma vez, com o número de sessões.
 struct AgentWingLeft: View {
     let sessions: [AgentSession]
     var body: some View {
-        let shown = Array(sessions.prefix(3))
-        ZStack(alignment: .leading) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
-                AgentLogo(kind: s.kind, size: 18).offset(x: CGFloat(i) * 10)
+        var seen = Set<String>()
+        let kinds = sessions.map(\.kind).filter { seen.insert($0.rawValue).inserted }
+        return HStack(spacing: 6) {
+            ForEach(Array(kinds.prefix(3)), id: \.rawValue) { k in
+                let n = sessions.filter { $0.kind == k }.count
+                AgentLogo(kind: k, size: 16)
+                    .overlay(alignment: .bottomTrailing) {
+                        if n > 1 {
+                            Text("\(n)").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 2.5).background(Capsule().fill(k.color))
+                                .offset(x: 4, y: 3)
+                        }
+                    }
             }
         }
-        .frame(width: 18 + CGFloat(max(shown.count - 1, 0)) * 10, height: 18, alignment: .leading)
+        .fixedSize()
     }
 }
 

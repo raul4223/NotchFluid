@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Paleta da "bolha" (referência: vidro escuro azul-marinho com borda ciano acesa).
 enum Bubble {
-    static let ink    = Color(red: 0.015, green: 0.025, blue: 0.07)   // quase preto azulado
-    static let navy   = Color(red: 0.04, green: 0.09, blue: 0.26)
-    static let glow   = Color(red: 0.32, green: 0.58, blue: 1.0)      // luz azul refratada
-    static let rim    = Color(red: 0.55, green: 0.86, blue: 1.0)      // borda ciano
+    // vêm da paleta escolhida nos Ajustes (padrão "Oceano": azul-marinho com borda ciano)
+    static var ink:  Color { Color(nsColor: NotchPalette.current.tint) }   // quase preto
+    static var navy: Color { Color(nsColor: NotchPalette.current.deep) }
+    static var glow: Color { Color(nsColor: NotchPalette.current.glow) }   // luz refratada
+    static var rim:  Color { Color(nsColor: NotchPalette.current.rim) }    // borda acesa
 }
 
 /// Vidro escuro em forma de bolha para widgets e botões:
@@ -23,7 +24,7 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
         content
             .background {
                 ZStack {
-                    shape.fill(LinearGradient(colors: [Bubble.ink.opacity(0.92 * k), Bubble.navy.opacity(0.85 * k)],
+                    shape.fill(LinearGradient(colors: [Bubble.ink.opacity(0.30 * k), Bubble.navy.opacity(0.22 * k)],
                                               startPoint: .top, endPoint: .bottom))
                     if let tint {
                         shape.fill(LinearGradient(colors: [tint.opacity(0.55 * k), tint.opacity(0.9 * k)],
@@ -32,7 +33,7 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
                     // lente: luz concentrada na base
                     shape.fill(LinearGradient(stops: [
                         .init(color: .clear, location: 0.45),
-                        .init(color: Bubble.glow.opacity(0.42 * k), location: 1)
+                        .init(color: Bubble.glow.opacity(0.18 * k), location: 1)
                     ], startPoint: .top, endPoint: .bottom))
                     .blendMode(.plusLighter)
                     if glow {
@@ -44,7 +45,7 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
                             .drawingGroup()
                     }
                     // borda nítida
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.10), Bubble.rim.opacity(0.75)],
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06), Bubble.rim.opacity(0.45)],
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 }
             }

@@ -46,6 +46,11 @@ final class BlobView: NSView {
     private let rimLine = CAShapeLayer()
 
     private weak var glassView: NSView?
+    /// O vidro nativo acompanha a bolha (posição e raio), para a refração da Apple cair na borda dela.
+    weak var glassEffect: NSGlassEffectView?
+    private static let setPathSel = NSSelectorFromString("_setPath:")
+    /// API interna do macOS 26 que dá ao vidro um formato livre; sem ela, cai no retângulo arredondado.
+    static let glassTakesPath = NSGlassEffectView.instancesRespond(to: setPathSel)
     private let glassMask = CAShapeLayer()
     private weak var contentView_: NSView?
     private let contentMask = CAShapeLayer()
@@ -71,6 +76,8 @@ final class BlobView: NSView {
     private var dbgFrames = 0
     private var link: CADisplayLink?
     private var fastRate = true
+    private var palette = Prefs.shared.palette
+    private var glassFrame = 0
     private var lastTimestamp: CFTimeInterval = 0
     private var transparency: CGFloat = CGFloat(Prefs.shared.transparency)
 
@@ -304,16 +311,17 @@ final class BlobView: NSView {
         bodyGradient.frame = CGRect(x: paint.minX, y: 0, width: paint.width, height: eh + 10)
         let gh = eh + 10
         let notchStop = min(0.9, (notchHeight + 6) / gh)
-        let ink = NSColor(red: 0.015, green: 0.025, blue: 0.07, alpha: 1)
-        let navy = NSColor(red: 0.04, green: 0.09, blue: 0.26, alpha: 1)
+        let ink = palette.tint.usingColorSpace(.sRGB) ?? .black
+        let navy = palette.deep.usingColorSpace(.sRGB) ?? .black
         func mix(_ c: NSColor, _ a: CGFloat) -> CGColor {   // preto (fechado) → cor com alpha (aberto)
             let alpha = 1 + (a - 1) * p
             return NSColor(red: c.redComponent * p, green: c.greenComponent * p, blue: c.blueComponent * p, alpha: alpha).cgColor
         }
+        // Preto só na faixa do notch (some na tela); abaixo, o vidro fica quase limpo.
         bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
-                               mix(ink, 0.92 * k), mix(navy, 0.78 * k), mix(navy, 0.45 * k)]
+                               mix(ink, 0.42 * k), mix(navy, 0.16 * k), mix(navy, 0.10 * k)]
         bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
-                                  NSNumber(value: Double(min(0.95, notchStop + 0.2))), 0.78, 1]
+                                  NSNumber(value: Double(min(0.95, notchStop + 0.16))), 0.6, 1]
 
         lens.frame = CGRect(x: rect.midX - ew * 0.375, y: eh + 6 - 90, width: ew * 0.75, height: 180)
         lensCore.frame = CGRect(x: rect.midX - ew * 0.14, y: eh - 2 - 26, width: ew * 0.28, height: 52)
@@ -337,6 +345,22 @@ final class BlobView: NSView {
 
         glassMask.path = up
         glassView?.layer?.opacity = Float(p)
+        if let g = glassEffect, Self.glassTakesPath {
+            // Liquid Glass no formato exato da bolha: a lente (refração) acompanha a borda que ondula.
+            if g.frame != bounds { g.frame = bounds }
+            // Trocar o formato do vidro custa ao WindowServer. Em movimento: todo quadro; parado
+            // (só respirando, ondas < 1 pt): a cada 3 quadros — a máscara exata continua por quadro.
+            glassFrame &+= 1
+            if fastRate || glassFrame % 3 == 0 { _ = g.perform(Self.setPathSel, with: up) }
+        } else if let g = glassEffect {
+            // retângulo arredondado que cabe por fora da superelipse (raio menor = canto mais "cheio"),
+            // então a máscara recorta o excesso e a lente da borda coincide com a borda da bolha
+            let out: CGFloat = 1.5
+            let gr = CGRect(x: rect.minX - out, y: H - eh - out, width: ew + 2 * out, height: eh + out + 4)
+            if g.frame != gr { g.frame = gr }
+            let r = min(max(br.x, 0) * 0.72, gr.height / 2, gr.width / 2)
+            if abs(g.cornerRadius - r) > 0.5 { g.cornerRadius = r }
+        }
 
         contentMask.path = up
         if let c = contentView_?.layer {
@@ -369,14 +393,12 @@ final class BlobView: NSView {
         root.masksToBounds = false
         layer?.addSublayer(root)
 
-        let cyan = NSColor(red: 0.55, green: 0.86, blue: 1, alpha: 1)
 
         // halo externo com brilho, recortado para aparecer SÓ do lado de fora —
         // por dentro o corpo é translúcido e o halo aparecia como uma 2ª linha deslocada.
-        stroke(halo, cyan.withAlphaComponent(0.5), 2)
-        halo.shadowColor = cyan.cgColor
+        halo.fillColor = nil; halo.lineWidth = 1.5; halo.lineJoin = .round
         halo.shadowRadius = 9
-        halo.shadowOpacity = 0.8
+        halo.shadowOpacity = 0.5
         halo.shadowOffset = .zero
         haloHolder.addSublayer(halo)
         haloFade.colors = [NSColor.clear.cgColor, NSColor.white.withAlphaComponent(0.5).cgColor, NSColor.white.cgColor]
@@ -395,31 +417,45 @@ final class BlobView: NSView {
         bodyGradient.endPoint = CGPoint(x: 0.5, y: 1)
         body.addSublayer(bodyGradient)
 
-        // lente: luz azul refratada na base (gradiente radial = "elipse desfocada" sem blur)
+        // lente: luz refratada na base (gradiente radial = "elipse desfocada" sem blur; cores em applyPalette)
+        body.addSublayer(lens)
+        body.addSublayer(lensCore)
+
+        // borda acesa por dentro (só metade de cada traço fica dentro da máscara do corpo):
+        // brilho largo e fraco + linha fina e viva = espessura do vidro/menisco do líquido
+        rimGlow.fillColor = nil; rimGlow.lineWidth = 7; rimGlow.lineJoin = .round
+        rimGlow.shadowRadius = 7
+        rimGlow.shadowOpacity = 0.45
+        rimGlow.shadowOffset = .zero
+        rimLine.fillColor = nil; rimLine.lineWidth = 1.2; rimLine.lineJoin = .round
+        rimFade.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor,
+                          NSColor.white.withAlphaComponent(0.6).cgColor, NSColor.white.cgColor]
+        for l in [rimGlow, rimLine] { rimHolder.addSublayer(l) }
+        rimHolder.mask = rimFade
+        body.addSublayer(rimHolder)
+        applyPalette()
+    }
+
+    /// Aplica as cores da paleta escolhida (Ajustes → Aparência → Cor).
+    func setPalette(_ p: NotchPalette) { palette = p; applyPalette(); render() }
+
+    private func applyPalette() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let rim = palette.rim, glow = palette.glow
+        halo.strokeColor = rim.withAlphaComponent(0.3).cgColor
+        halo.shadowColor = rim.cgColor
+        rimGlow.strokeColor = rim.withAlphaComponent(0.18).cgColor
+        rimGlow.shadowColor = glow.blended(withFraction: 0.4, of: .white)?.cgColor ?? glow.cgColor
+        rimLine.strokeColor = (rim.blended(withFraction: 0.45, of: .white) ?? rim).withAlphaComponent(0.7).cgColor
         func radial(_ l: CAGradientLayer, _ c: NSColor, _ a: CGFloat) {
             l.type = .radial
             l.colors = [c.withAlphaComponent(a).cgColor, c.withAlphaComponent(0).cgColor]
             l.startPoint = CGPoint(x: 0.5, y: 0.5)
             l.endPoint = CGPoint(x: 1, y: 1)
         }
-        radial(lens, NSColor(red: 0.32, green: 0.58, blue: 1, alpha: 1), 0.55)
-        body.addSublayer(lens)
-        radial(lensCore, NSColor(red: 0.85, green: 0.88, blue: 1, alpha: 1), 0.4)
-        body.addSublayer(lensCore)
-
-        // borda acesa por dentro (só metade de cada traço fica dentro da máscara do corpo):
-        // brilho largo e fraco + linha fina e viva = espessura do vidro/menisco do líquido
-        stroke(rimGlow, cyan.withAlphaComponent(0.45), 9)
-        rimGlow.shadowColor = NSColor(red: 0.45, green: 0.7, blue: 1, alpha: 1).cgColor
-        rimGlow.shadowRadius = 7
-        rimGlow.shadowOpacity = 0.9
-        rimGlow.shadowOffset = .zero
-        stroke(rimLine, NSColor(red: 0.72, green: 0.92, blue: 1, alpha: 0.95), 1.6)
-        rimFade.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor,
-                          NSColor.white.withAlphaComponent(0.6).cgColor, NSColor.white.cgColor]
-        for l in [rimGlow, rimLine] { rimHolder.addSublayer(l) }
-        rimHolder.mask = rimFade
-        body.addSublayer(rimHolder)
+        radial(lens, glow, 0.22)
+        radial(lensCore, glow.blended(withFraction: 0.75, of: .white) ?? .white, 0.18)
     }
 }
 

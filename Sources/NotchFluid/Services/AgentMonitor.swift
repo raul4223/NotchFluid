@@ -62,10 +62,11 @@ final class AgentMonitor: ObservableObject {
     }
 
     /// `--fake-agent`: injeta uma sessão rodando há 75 s e, após 4 s, a finaliza (dispara o toast).
-    func startFake(_ kind: AgentKind) {
+    func startFake(_ kinds: [AgentKind]) {
+        guard let kind = kinds.first else { return }
         fake = true
         DispatchQueue.main.async {
-            self.running = [AgentSession(id: "fake:\(kind.rawValue)", kind: kind, startedAt: Date().addingTimeInterval(-75))]
+            self.running = kinds.map { AgentSession(id: "fake:\($0.rawValue)", kind: $0, startedAt: Date().addingTimeInterval(-75)) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 self.running = []
                 self.enqueue(AgentFinish(kind: kind, duration: 79))

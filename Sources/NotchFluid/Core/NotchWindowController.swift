@@ -30,6 +30,9 @@ final class NotchWindowController {
         glassHolder.autoresizingMask = [.width, .height]
         let glass = NSGlassEffectView(frame: bounds)
         glass.style = .clear
+        // Variante interna "lente limpa": sem desfoque, só refração na borda (o Liquid Glass transparente
+        // da Apple). Os estilos públicos .clear/.regular desfocam muito o fundo numa janela flutuante.
+        if glass.responds(to: NSSelectorFromString("set_variant:")) { glass.setValue(11, forKey: "_variant") }
         glass.cornerRadius = 0
         glass.autoresizingMask = [.width, .height]
         glassHolder.addSubview(glass)
@@ -51,6 +54,8 @@ final class NotchWindowController {
         container.addSubview(blob)
         container.addSubview(contentHolder)
         blob.attach(glass: glassHolder, content: contentHolder)
+        glass.autoresizingMask = []
+        blob.glassEffect = glass
         panel.contentView = container
 
         // física ↔ estado
@@ -59,16 +64,21 @@ final class NotchWindowController {
         blob.onCollapsed = { [weak self] in self?.vm.contentDidCollapse() }
         vm.onTarget = { [weak self] t, k in self?.blob.setTarget(t, kind: k) }
         vm.$pulseTick.dropFirst().sink { [weak self] _ in self?.blob.pulse() }.store(in: &bag)
+        Prefs.shared.$paletteID.combineLatest(Prefs.shared.$customColorHex)
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.blob.setPalette(Prefs.shared.palette) }
+            .store(in: &bag)
         Prefs.shared.$transparency.sink { [weak self] t in
             self?.blob.setTransparency(t)
-            glass.tintColor = NSColor(red: 0.015, green: 0.025, blue: 0.07, alpha: 0.75 - 0.5 * t)
+            glass.tintColor = Prefs.shared.palette.deep.withAlphaComponent(0.28 * (1 - t))
         }.store(in: &bag)
 
         panel.ignoresMouseEvents = true
         panel.orderFrontRegardless()
         installMonitors()
         vm.onStateChange = { [weak self] s in
-            self?.panel.ignoresMouseEvents = (s == .closed)
+            self?.updateMousePassThrough(NSEvent.mouseLocation)
             if s != .open { self?.blob.endHover() }
         }
 
@@ -136,6 +146,7 @@ final class NotchWindowController {
             && dragPB.types?.contains(.fileURL) == true
         // ao arrastar arquivo, a área sensível é mais generosa (fácil de "acertar" o notch)
         let hot = visibleShapeRect(margin: draggingFile ? 40 : (vm.state == .closed ? 6 : 14)).contains(p)
+        updateMousePassThrough(p, draggingFile: draggingFile)
 
         switch vm.state {
         case .closed, .peek:
@@ -174,6 +185,10 @@ final class NotchWindowController {
                 let nearBottom = p.y < r.minY + r.height * 0.45
                 feedHover(p, strength: nearBottom ? 1 : 0.25)
             } else { blob.endHover() }
+            // pré-visualização dos Ajustes: clicar fora da bolha solta e fecha o notch
+            if e.type == .leftMouseDown && !hot && vm.previewPinned {
+                vm.previewPinned = false; vm.isPinned = false; vm.close(); return
+            }
             let writing = vm.notesFocused && visibleShapeRect(margin: 60).contains(p)
             if hot || vm.isPinned || vm.isDraggingOut || writing || vm.hotkeyHold { closeWorkItem?.cancel(); closeWorkItem = nil; return }
             guard closeWorkItem == nil else { return }
@@ -184,6 +199,16 @@ final class NotchWindowController {
             closeWorkItem = w
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
         }
+    }
+
+    /// O painel é bem maior que a bolha (900×480, transparente). Ele só pega o mouse quando o cursor
+    /// está sobre a bolha; fora dela os cliques passam para as janelas de baixo (ex.: barra de título
+    /// dos Ajustes, que abre logo abaixo do notch e ficava bloqueada).
+    private func updateMousePassThrough(_ p: NSPoint, draggingFile: Bool = false) {
+        let grab: Bool
+        if vm.state == .closed { grab = false }
+        else { grab = vm.isDraggingOut || visibleShapeRect(margin: draggingFile ? 40 : 14).contains(p) }
+        if panel.ignoresMouseEvents == grab { panel.ignoresMouseEvents = !grab }
     }
 
     /// Repassa a posição do cursor para a física (30 Hz).

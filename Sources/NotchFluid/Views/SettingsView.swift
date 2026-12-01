@@ -61,6 +61,23 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Aparência") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Cor")
+                    HStack(spacing: 10) {
+                        ForEach(NotchPalette.presets) { p in
+                            PaletteSwatch(palette: p, selected: prefs.paletteID == p.id) { prefs.paletteID = p.id }
+                        }
+                        PaletteSwatch(palette: .custom(NSColor(hex: prefs.customColorHex) ?? .systemBlue),
+                                      selected: prefs.paletteID == "custom") { prefs.paletteID = "custom" }
+                        ColorPicker("", selection: Binding(
+                            get: { Color(nsColor: NSColor(hex: prefs.customColorHex) ?? .systemBlue) },
+                            set: { prefs.customColorHex = NSColor($0).hexString; prefs.paletteID = "custom" }
+                        ), supportsOpacity: false)
+                        .labelsHidden()
+                        .help("Escolher uma cor personalizada")
+                    }
+                    Text(prefs.palette.name).font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Text("Arredondamento das bordas")
                     Slider(value: $prefs.roundness, in: 0.5...1.6)
@@ -77,7 +94,7 @@ struct SettingsView: View {
                     Text(fluidLabel).frame(width: 56, alignment: .trailing)
                 }
                 HStack {
-                    Button("Restaurar padrão") { prefs.roundness = 1.0; prefs.transparency = 0.35; prefs.fluidity = 0.5 }
+                    Button("Restaurar padrão") { prefs.roundness = 1.0; prefs.transparency = 0.35; prefs.fluidity = 0.5; prefs.paletteID = "oceano" }
                     Spacer()
                     Button("Pré-visualizar") {
                         guard let vm else { return }
@@ -116,6 +133,9 @@ struct SettingsView: View {
                     Button("Verificar agora") { Task { await updater.check(userInitiated: true) } }
                         .disabled(updater.status == .checking || updater.status == .downloading || updater.status == .installing)
                     Spacer()
+                    if case .failed = updater.status {
+                        Button("Ver registro") { NSWorkspace.shared.open(Updater.logURL) }
+                    }
                     if case .available(let v) = updater.status {
                         Button("Instalar \(v) e reiniciar") { Task { await updater.install() } }
                             .buttonStyle(.borderedProminent)
@@ -186,3 +206,24 @@ struct SettingsView: View {
     private var fluidLabel: String { prefs.fluidity < 0.3 ? "Firme" : (prefs.fluidity > 0.7 ? "Gelatinoso" : "Padrão") }
 }
 extension Notification.Name { static let liveActivitiesChanged = Notification.Name("liveActivitiesChanged") }
+
+
+/// Bolinha de paleta: vidro escuro com a borda e a luz da cor.
+private struct PaletteSwatch: View {
+    let palette: NotchPalette
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(LinearGradient(colors: [Color(nsColor: palette.tint), Color(nsColor: palette.deep), Color(nsColor: palette.glow)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(Circle().strokeBorder(Color(nsColor: palette.rim), lineWidth: 1.5))
+                .frame(width: 24, height: 24)
+                .padding(3)
+                .overlay(Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .help(palette.name)
+    }
+}

@@ -49,6 +49,15 @@ final class Updater: ObservableObject {
 
     func start() {
         schedule()
+        log("iniciado, versão \(Self.currentVersion), em \(Bundle.main.bundlePath)")
+        // Timers não disparam com o Mac dormindo; ao acordar, checa de novo (com folga para a rede voltar).
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                guard let self, self.autoCheck else { return }
+                if let d = self.lastChecked, Date().timeIntervalSince(d) < 3 * 3600 { return }
+                Task { await self.check(userInitiated: false) }
+            }
+        }
         // primeira checagem um pouco depois de abrir, para não competir com a inicialização
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             guard let self, self.autoCheck else { return }
@@ -95,10 +104,12 @@ final class Updater: ObservableObject {
                 return
             }
             latest = (version, url)
+            log("versão nova disponível: \(version)")
             releaseNotes = rel.body ?? ""
             status = .available(version)
             if !userInitiated && autoInstall { installWhenIdle() }
         } catch {
+            log("falha ao verificar: \(error.localizedDescription)")
             status = userInitiated ? .failed("Não consegui verificar: \(error.localizedDescription)") : .idle
         }
     }
@@ -122,9 +133,23 @@ final class Updater: ObservableObject {
 
     func install() async {
         guard let latest else { return }
+        let fm = FileManager.default
+        let target = Bundle.main.bundleURL
+        let folder = target.deletingLastPathComponent()
+
+        // Antes de baixar: dá para trocar o app onde ele está?
+        if target.path.contains("/AppTranslocation/") {
+            fail("O macOS está rodando o app de um local temporário (quarentena). Mova o NotchFluid para Aplicativos e rode o comando xattr do README.")
+            return
+        }
+        guard fm.isWritableFile(atPath: folder.path) else {
+            fail("Sem permissão para trocar o app em \(folder.path). Mova o NotchFluid para Aplicativos.")
+            return
+        }
+
         status = .downloading
+        log("baixando \(latest.version)")
         do {
-            let fm = FileManager.default
             let work = fm.temporaryDirectory.appendingPathComponent("NotchFluidUpdate-\(UUID().uuidString)")
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
             let (tmp, resp) = try await URLSession.shared.download(from: latest.asset)
@@ -140,35 +165,87 @@ final class Updater: ObservableObject {
                   let b = Bundle(url: newApp),
                   b.bundleIdentifier == Bundle.main.bundleIdentifier,
                   let v = b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                  Self.isNewer(v, than: Self.currentVersion) || v == latest.version else {
+                  Self.isNewer(v, than: Self.currentVersion) else {
                 throw err("O pacote baixado não é uma versão válida do NotchFluid")
             }
 
-            let target = Bundle.main.bundleURL
-            guard fm.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
-                throw err("Sem permissão para escrever em \(target.deletingLastPathComponent().path)")
-            }
-
-            // Script que espera este processo sair, troca o app e reabre.
+            // Script que espera este processo sair, troca o app e reabre. Roda numa sessão própria
+            // (setsid) para não morrer junto com o app nem com o terminal que o abriu.
+            let pid = ProcessInfo.processInfo.processIdentifier
             let script = work.appendingPathComponent("swap.sh")
             let sh = """
             #!/bin/bash
-            while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done
-            rm -rf "\(target.path).old"
-            mv "\(target.path)" "\(target.path).old" && /usr/bin/ditto "\(newApp.path)" "\(target.path)" || mv "\(target.path).old" "\(target.path)"
-            rm -rf "\(target.path).old"
-            /usr/bin/xattr -dr com.apple.quarantine "\(target.path)" 2>/dev/null
-            open "\(target.path)"
+            exec </dev/null >>"\(Self.logURL.path)" 2>&1
+            say() { echo "$(date '+%Y-%m-%d %H:%M:%S') [troca] $*"; }
+            T="\(target.path)"; NEW="\(newApp.path)"
+            say "esperando o app (pid \(pid)) fechar"
+            for i in $(seq 1 100); do kill -0 \(pid) 2>/dev/null || break; sleep 0.2; done
+            if kill -0 \(pid) 2>/dev/null; then say "app não fechou; forçando"; kill -9 \(pid); sleep 0.5; fi
+            rm -rf "$T.old"
+            if mv "$T" "$T.old"; then
+              if /usr/bin/ditto "$NEW" "$T"; then
+                rm -rf "$T.old"; say "instalado \(v)"
+              else
+                rm -rf "$T"; mv "$T.old" "$T"; say "falha ao copiar; versão anterior restaurada"
+              fi
+            else
+              say "falha ao mover o app antigo"
+            fi
+            /usr/bin/xattr -dr com.apple.quarantine "$T" 2>/dev/null
+            for i in 1 2 3 4 5; do /usr/bin/open "$T" && { say "reaberto"; break; }; sleep 1; done
             rm -rf "\(work.path)"
             """
             try sh.write(to: script, atomically: true, encoding: .utf8)
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/bash")
-            p.arguments = [script.path]
-            try p.run()
+            try spawnDetached("/bin/bash", [script.path])
+            log("script de troca iniciado; saindo")
             NSApp.terminate(nil)
+            // Se algo segurar o encerramento, sai mesmo assim (o script espera no máximo 20 s).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(0) }
         } catch {
-            status = .failed(error.localizedDescription)
+            fail(error.localizedDescription)
+        }
+    }
+
+    private func fail(_ m: String) {
+        log("falha: \(m)")
+        status = .failed(m)
+    }
+
+    /// Inicia um processo numa sessão nova, sem herdar descritores do app.
+    private func spawnDetached(_ exe: String, _ args: [String]) throws {
+        var attr = posix_spawnattr_t(nil as OpaquePointer?)
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        var fa = posix_spawn_file_actions_t(nil as OpaquePointer?)
+        posix_spawn_file_actions_init(&fa)
+        defer { posix_spawn_file_actions_destroy(&fa) }
+        for fd: Int32 in [0, 1, 2] {
+            posix_spawn_file_actions_addopen(&fa, fd, "/dev/null", fd == 0 ? O_RDONLY : O_WRONLY, 0)
+        }
+        let argv: [UnsafeMutablePointer<CChar>?] = ([exe] + args).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, exe, &fa, &attr, argv, environ)
+        if rc != 0 { throw err("Não consegui iniciar a instalação (erro \(rc))") }
+    }
+
+    // MARK: registro
+
+    static let logURL: URL = {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/NotchFluid")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("updater.log")
+    }()
+
+    private func log(_ m: String) {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let line = "\(f.string(from: Date())) \(m)\n"
+        let url = Self.logURL
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
         }
     }
 
