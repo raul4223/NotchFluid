@@ -83,10 +83,17 @@ struct SettingsView: View {
                     Slider(value: $prefs.roundness, in: 0.5...1.6)
                     Text(roundLabel).frame(width: 56, alignment: .trailing)
                 }
+                Picker("Vidro", selection: $prefs.frosted) {
+                    Text("Transparente").tag(false)
+                    Text("Fosco").tag(true)
+                }
+                .pickerStyle(.segmented)
                 HStack {
-                    Text("Transparência do vidro")
+                    Text("Fundo")
+                    Text("Sólido").font(.caption).foregroundStyle(.secondary)
                     Slider(value: $prefs.transparency, in: 0...1)
-                    Text("\(Int((prefs.transparency * 100).rounded()))%").monospacedDigit().frame(width: 56, alignment: .trailing)
+                    Text("Transparente").font(.caption).foregroundStyle(.secondary)
+                    Text("\(Int((prefs.transparency * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
                 HStack {
                     Text("Fluidez do líquido")
@@ -94,7 +101,7 @@ struct SettingsView: View {
                     Text(fluidLabel).frame(width: 56, alignment: .trailing)
                 }
                 HStack {
-                    Button("Restaurar padrão") { prefs.roundness = 1.0; prefs.transparency = 0.35; prefs.fluidity = 0.5; prefs.paletteID = "oceano" }
+                    Button("Restaurar padrão") { prefs.roundness = 1.0; prefs.transparency = 0.45; prefs.fluidity = 0.5; prefs.paletteID = "oceano"; prefs.frosted = false }
                     Spacer()
                     Button("Pré-visualizar") {
                         guard let vm else { return }

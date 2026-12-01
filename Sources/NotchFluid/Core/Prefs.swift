@@ -5,10 +5,12 @@ final class Prefs: ObservableObject {
     private let d = UserDefaults.standard
     /// 0.5 = cantos mais retos … 1.0 = padrão … 1.6 = bem redondo
     @Published var roundness: Double { didSet { d.set(roundness, forKey: "roundness") } }
-    /// 0 = vidro escuro quase opaco … 1 = bem transparente (padrão 0.35)
-    @Published var transparency: Double { didSet { d.set(transparency, forKey: "transparency") } }
+    /// 0 = cor sólida … 1 = vidro totalmente transparente (padrão 0.45)
+    @Published var transparency: Double { didSet { d.set(transparency, forKey: "transparencyV2") } }
     /// 0 = firme e rápido … 1 = bem líquido/gelatinoso (padrão 0.5)
     @Published var fluidity: Double { didSet { d.set(fluidity, forKey: "fluidity") } }
+    /// Vidro fosco (desfoca o que está atrás, mais legível) em vez da lente transparente.
+    @Published var frosted: Bool { didSet { d.set(frosted, forKey: "frosted") } }
     /// Paleta de cores da bolha (id de NotchPalette.presets ou "custom").
     @Published var paletteID: String { didSet { d.set(paletteID, forKey: "paletteID") } }
     /// Cor escolhida para a paleta personalizada (hex RRGGBB).
@@ -25,8 +27,9 @@ final class Prefs: ObservableObject {
     var pinnedTab: NotchTab { NotchTab(rawValue: pinnedModule) ?? .home }
     private init() {
         roundness    = d.object(forKey: "roundness") as? Double ?? 1.0
-        transparency = d.object(forKey: "transparency") as? Double ?? 0.35
+        transparency = d.object(forKey: "transparencyV2") as? Double ?? 0.45
         fluidity     = d.object(forKey: "fluidity") as? Double ?? 0.5
+        frosted      = d.object(forKey: "frosted") as? Bool ?? false
         paletteID    = d.string(forKey: "paletteID") ?? "oceano"
         customColorHex = d.string(forKey: "customColorHex") ?? "3D7BFF"
         showAgents   = d.object(forKey: "showAgents") as? Bool ?? true

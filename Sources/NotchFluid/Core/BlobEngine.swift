@@ -198,7 +198,7 @@ final class BlobView: NSView {
         let sdt = dt / CGFloat(steps)
         for _ in 0..<steps {
             h.step(sdt, response: rh, damping: zeta)
-            w.step(sdt, response: rw, damping: zeta)
+            w.step(sdt, response: rw, damping: min(1, zeta + 0.12))   // de lado balança menos que na vertical
             tr.step(sdt, response: rr, damping: min(1, zeta + 0.1))
             br.step(sdt, response: rr, damping: zeta)
             swell.step(sdt, response: 0.45, damping: 1)        // criticamente amortecido: nada de quique
@@ -297,14 +297,19 @@ final class BlobView: NSView {
         // stretch conservando volume: a velocidade vertical estica a gota ao pingar
         let sq = min(max(h.v * (0.00018 + 0.00055 * f), -0.10), 0.14)
         let sy = 1 + sq, sx = 1 - sq * 0.55
-        let ew = max(w.x * sx, 1), eh = max(h.x * sy, 1)
+        // Limite macio: no quique (fluidez alta) a bolha não pode passar da janela, senão a borda é cortada.
+        // Até o tamanho-alvo nada muda; acima dele o excesso é comprimido suavemente até o limite.
+        let maxW = W - 2 * 22, maxH = H - 22
+        let ew = soften(max(w.x * sx, 1), knee: min(max(w.target, 1), maxW - 24), limit: maxW)
+        let eh = soften(max(h.x * sy, 1), knee: min(max(h.target, 1), maxH - 24), limit: maxH)
         let rect = CGRect(x: (W - ew) / 2, y: 0, width: ew, height: eh)
         let p = openness
         let down = fluidPath(rect, p: p)
         var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: H)
         let up = down.copy(using: &flip) ?? down
 
-        let k = 1 - 0.65 * transparency
+        // transparência 0 = cor sólida … 1 = vidro limpo (só a faixa preta do notch)
+        let k = pow(1 - min(max(transparency, 0), 1), 1.15)
 
         bodyMask.path = down
         let paint = rect.insetBy(dx: -10, dy: 0).offsetBy(dx: 0, dy: 0)
@@ -319,7 +324,8 @@ final class BlobView: NSView {
         }
         // Preto só na faixa do notch (some na tela); abaixo, o vidro fica quase limpo.
         bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
-                               mix(ink, 0.42 * k), mix(navy, 0.16 * k), mix(navy, 0.10 * k)]
+                               mix(ink, min(1, 0.06 + 0.94 * k)),
+                               mix(navy, k), mix(navy, k)]
         bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
                                   NSNumber(value: Double(min(0.95, notchStop + 0.16))), 0.6, 1]
 
@@ -373,6 +379,12 @@ final class BlobView: NSView {
             tf = CATransform3DTranslate(tf, -W / 2, -H, 0)
             c.sublayerTransform = tf
         }
+    }
+
+    private func soften(_ x: CGFloat, knee: CGFloat, limit: CGFloat) -> CGFloat {
+        guard x > knee else { return x }
+        let room = max(limit - knee, 1)
+        return knee + room * tanh((x - knee) / room)
     }
 
     private func smooth(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {

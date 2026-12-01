@@ -32,7 +32,13 @@ final class NotchWindowController {
         glass.style = .clear
         // Variante interna "lente limpa": sem desfoque, só refração na borda (o Liquid Glass transparente
         // da Apple). Os estilos públicos .clear/.regular desfocam muito o fundo numa janela flutuante.
-        if glass.responds(to: NSSelectorFromString("set_variant:")) { glass.setValue(11, forKey: "_variant") }
+        let canVariant = glass.responds(to: NSSelectorFromString("set_variant:"))
+        let defaultVariant = canVariant ? glass.value(forKey: "_variant") : nil
+        Prefs.shared.$frosted.sink { frosted in
+            // fosco = vidro padrão do sistema (.regular, desfoca); senão a lente limpa
+            glass.style = frosted ? .regular : .clear
+            if canVariant { glass.setValue(frosted ? (defaultVariant ?? 0) : 11, forKey: "_variant") }
+        }.store(in: &bag)
         glass.cornerRadius = 0
         glass.autoresizingMask = [.width, .height]
         glassHolder.addSubview(glass)

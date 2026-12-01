@@ -12,7 +12,7 @@ enum NotchTab: String, CaseIterable {
 enum WingChoice: String { case agent, media }
 
 enum NotchMetrics {
-    static let panelSize = CGSize(width: 900, height: 480)   // janela fixa e transparente; só a forma é desenhada (480: cabe o onboarding de 430 + sombra)
+    static let panelSize = CGSize(width: 1040, height: 520)  // janela fixa e transparente; só a forma é desenhada. Folga para o quique com fluidez alta (a bolha passa de 840 de largura) e o onboarding de 430 + sombra
     static let openSize  = CGSize(width: 840, height: 266)   // forma aberta (Recanto/Bandeja)
     static let onboardingSize = CGSize(width: 560, height: 430)
     static let peekGrow  = CGSize(width: 14, height: 5)      // quanto cresce no hover

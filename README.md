@@ -1,8 +1,21 @@
 # NotchFluid
 
-![NotchFluid aberto no notch do MacBook](docs/notchfluid.png)
+![NotchFluid abrindo e fechando no notch do MacBook](docs/notchfluid.gif)
 
-Um app para o notch do MacBook: o notch vira uma bolha de líquido escura que se abre com a passagem do mouse e mostra música tocando, notas, timer, espelho (câmera), bandeja de arquivos/AirDrop, calendário e o andamento de agentes de código (Claude Code, Codex, Antigravity, OpenCode).
+Um app para o notch do MacBook: o notch vira uma gota de vidro líquido que se abre com a passagem do mouse e mostra música tocando, notas, timer, espelho (câmera), bandeja de arquivos/AirDrop, calendário e o andamento de agentes de código (Claude Code, Codex, Antigravity, OpenCode).
+
+![NotchFluid aberto, nas configurações padrão](docs/notchfluid.png)
+
+## Visual
+
+O vidro segue o Liquid Glass do macOS: transparente, com a luz se curvando na borda da gota, e a superfície ondula de leve como líquido. Em **Ajustes → Aparência** dá para mudar:
+
+- **Vidro:** transparente ou fosco (desfoca o que está atrás e deixa o conteúdo mais legível).
+- **Fundo:** de cor sólida a totalmente transparente.
+- **Cor:** seis paletas (Oceano, Grafite, Aurora, Ametista, Rosa, Brasa) ou qualquer cor.
+- **Arredondamento** das bordas e **fluidez** do líquido.
+
+As imagens acima estão nas configurações padrão.
 
 Requer **macOS 26** num Mac com notch.
 

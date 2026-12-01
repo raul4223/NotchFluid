@@ -20,11 +20,12 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
     @ObservedObject private var prefs = Prefs.shared
 
     func body(content: Content) -> some View {
-        let k = 1 - 0.5 * prefs.transparency
+        // cartões acompanham o fundo: sólido (0) … quase transparente (1)
+        let k = 0.3 + 0.7 * pow(1 - prefs.transparency, 1.15)
         content
             .background {
                 ZStack {
-                    shape.fill(LinearGradient(colors: [Bubble.ink.opacity(0.30 * k), Bubble.navy.opacity(0.22 * k)],
+                    shape.fill(LinearGradient(colors: [Bubble.ink.opacity(0.75 * k), Bubble.navy.opacity(0.6 * k)],
                                               startPoint: .top, endPoint: .bottom))
                     if let tint {
                         shape.fill(LinearGradient(colors: [tint.opacity(0.55 * k), tint.opacity(0.9 * k)],
