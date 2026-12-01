@@ -1,0 +1,444 @@
+import AppKit
+import SwiftUI
+
+/// Mola amortecida (integração semi-implícita). `response` = período (s); `damping` = razão de amortecimento.
+struct SpringValue {
+    var x: CGFloat
+    var v: CGFloat = 0
+    var target: CGFloat
+    init(_ x: CGFloat) { self.x = x; self.target = x }
+    mutating func step(_ dt: CGFloat, response: CGFloat, damping: CGFloat) {
+        let k = pow(2 * .pi / max(response, 0.05), 2)
+        let c = 2 * damping * sqrt(k)
+        v += (-k * (x - target) - c * v) * dt
+        x += v * dt
+    }
+    func atRest(_ eps: CGFloat, _ veps: CGFloat) -> Bool { abs(v) < veps && abs(x - target) < eps }
+    mutating func snap() { x = target; v = 0 }
+}
+
+/// A bolha do notch desenhada em Core Animation (GPU), dirigida por uma física própria.
+///
+/// Por quê: no NSPanel transparente o SwiftUI rasteriza na CPU; animar a forma pelo SwiftUI perdia quadros e
+/// o conteúdo e o fundo andavam separados (o conteúdo aparecia antes da bolha). Aqui UMA física move o fundo,
+/// a máscara do conteúdo e a opacidade do conteúdo no mesmo quadro — o conteúdo nunca aparece fora da bolha.
+///
+/// Fluido: a altura lidera a largura (a gota "pinga" e depois espalha) e a velocidade estica a forma.
+/// Aberta, a superfície inteira (laterais e base) ondula devagar, como líquido com tensão superficial:
+/// cada ponto do contorno é deslocado pela normal por uma soma de ondas que correm ao longo da borda.
+/// O topo fica preso à borda da tela (sem onda), então fechado continua idêntico ao notch.
+final class BlobView: NSView {
+    // MARK: camadas (todas dentro de `root`, que tem y para baixo)
+    private let root = CALayer()
+    private let haloOuter = CALayer()              // máscara: só FORA da forma (o corpo é translúcido)
+    private let haloOutsideMask = CAShapeLayer()
+    private let haloHolder = CALayer()
+    private let haloFade = CAGradientLayer()
+    private let haloGlow = (0..<5).map { _ in CAShapeLayer() }   // degradê em camadas finas (sem sombra)
+    private let haloLine = CAShapeLayer()
+    private let body = CALayer()
+    private let bodyMask = CAShapeLayer()
+    private let bodyGradient = CAGradientLayer()
+    private let lens = CAGradientLayer()
+    private let lensCore = CAGradientLayer()
+    private let caustic1 = CAGradientLayer()
+    private let caustic2 = CAGradientLayer()
+    private let rimHolder = CALayer()
+    private let rimFade = CAGradientLayer()
+    private let rimGlow = (0..<5).map { _ in CAShapeLayer() }
+    private let rimLine = CAShapeLayer()
+
+    private weak var glassView: NSView?
+    private let glassMask = CAShapeLayer()
+    private weak var contentView_: NSView?
+    private let contentMask = CAShapeLayer()
+
+    // MARK: física
+    private var w = SpringValue(185), h = SpringValue(32), tr = SpringValue(0), br = SpringValue(10)
+    private var swell = SpringValue(0)       // pt que a base incha na direção do cursor (sem quique)
+    private var swellX: CGFloat = 0.5
+    private var swellXTarget: CGFloat = 0.5
+    private var energy: CGFloat = 0          // agitação extra das ondas (pulsos), decai sozinha
+    private var phase: CGFloat = 0           // tempo das ondas
+    private var openRefH: CGFloat = 266
+    private var closing = false
+    var notchHeight: CGFloat = 32
+
+    /// Conteúdo "aberto" está sendo exibido? (controla o fade do conteúdo e quando avisar o colapso)
+    var isShowingOpenContent: () -> Bool = { false }
+    /// Chamado uma vez quando a bolha encolheu o bastante ao fechar (o SwiftUI troca para o conteúdo fechado).
+    var onCollapsed: (() -> Void)?
+    private var collapseFired = true
+
+    private static let debug = ProcessInfo.processInfo.environment["NF_LOG"] != nil
+    private var dbgFrames = 0
+    private var link: CADisplayLink?
+    private var fastRate = true
+    private var lastTimestamp: CFTimeInterval = 0
+    private var transparency: CGFloat = CGFloat(Prefs.shared.transparency)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        buildLayers()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // só desenha; cliques vão para o conteúdo
+
+    func attach(glass: NSView, content: NSView) {
+        glassView = glass
+        glass.wantsLayer = true
+        glass.layer?.mask = glassMask
+        contentView_ = content
+        content.wantsLayer = true
+        content.layer?.mask = contentMask
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, link == nil else { return }
+        let l = displayLink(target: self, selector: #selector(tick(_:)))
+        l.add(to: .main, forMode: .common)
+        link = l
+        render()
+        wake()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        root.frame = bounds
+        for l in [haloOuter, haloOutsideMask, haloHolder, haloLine, body, bodyMask, rimHolder, rimLine]
+            + haloGlow + rimGlow as [CALayer] { l.frame = bounds }
+        glassMask.frame = glassView?.bounds ?? bounds
+        contentMask.frame = contentView_?.bounds ?? bounds
+        CATransaction.commit()
+        render()
+    }
+
+    // MARK: API
+
+    func jump(to t: ShapeTarget) {
+        w = SpringValue(t.w); h = SpringValue(t.h); tr = SpringValue(t.topR); br = SpringValue(t.bottomR)
+        render()
+    }
+
+    func setTarget(_ t: ShapeTarget, kind: ShapeKind) {
+        w.target = t.w; h.target = t.h; tr.target = t.topR; br.target = t.bottomR
+        switch kind {
+        case .open:
+            closing = false
+            openRefH = max(t.h, notchHeight + 40)
+            collapseFired = false
+            // a gota já sai com um pouco de impulso para baixo (pinga antes de espalhar)
+            h.v += 260 + 340 * f
+            energy = max(energy, 0.8)          // a superfície chega agitada e acalma
+        case .close:
+            closing = true
+            collapseFired = false
+            swell.target = 0
+        case .morph:
+            if t.h > notchHeight + 40 { openRefH = t.h; closing = false }
+        case .peek:
+            break
+        }
+        wake()
+    }
+
+    /// Cursor sobre a bolha: a base incha suavemente na direção dele (sem quicar).
+    func hover(fraction fx: CGFloat, strength: CGFloat) {
+        swellXTarget = min(max(fx, 0), 1)
+        swell.target = strength * (1.5 + 2.5 * f)
+        wake()
+    }
+
+    func endHover() { swell.target = 0; wake() }
+
+    /// Pulso (timer terminou etc.): uma onda de agitação percorre a superfície.
+    func pulse() { energy = min(energy + 1.6, 2.5); wake() }
+
+    func setTransparency(_ t: Double) { transparency = CGFloat(t); render() }
+
+    // MARK: loop
+
+    private var f: CGFloat { CGFloat(Prefs.shared.fluidity) }
+
+    private func wake() {
+        lastTimestamp = 0
+        setFastRate(true)
+        link?.isPaused = false
+    }
+
+    private func setFastRate(_ fast: Bool) {
+        guard fast != fastRate, let link else { return }
+        fastRate = fast
+        // parado e aberto, só as ondas lentas se mexem: 30 qps bastam e poupam GPU/bateria
+        link.preferredFrameRateRange = fast ? .default : CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+    }
+
+    @objc private func tick(_ l: CADisplayLink) {
+        let now = l.timestamp
+        var dt = lastTimestamp == 0 ? 1.0 / 120 : CGFloat(now - lastTimestamp)
+        lastTimestamp = now
+        dt = min(max(dt, 1.0 / 240), 1.0 / 20)
+
+        // parâmetros a partir da fluidez (0 = firme … 1 = mais líquido)
+        var zeta = 0.96 - 0.58 * f
+        var rh = 0.30 + 0.14 * f, rw = 0.40 + 0.16 * f, rr = 0.38 + 0.12 * f
+        if closing { zeta = min(1, zeta + 0.18); rh *= 0.85; rw *= 0.85; rr *= 0.85 }
+
+        // sub-passos para estabilidade com molas rígidas
+        let steps = 2
+        let sdt = dt / CGFloat(steps)
+        for _ in 0..<steps {
+            h.step(sdt, response: rh, damping: zeta)
+            w.step(sdt, response: rw, damping: zeta)
+            tr.step(sdt, response: rr, damping: min(1, zeta + 0.1))
+            br.step(sdt, response: rr, damping: zeta)
+            swell.step(sdt, response: 0.45, damping: 1)        // criticamente amortecido: nada de quique
+        }
+        swellX += (swellXTarget - swellX) * min(1, dt * 6)
+        energy *= exp(-dt * 0.9)
+        phase += dt
+        // nunca menor que o notch (evita "furo" no notch físico ao quicar)
+        if h.x < notchHeight * 0.9 { h.x = notchHeight * 0.9; h.v = max(h.v, 0) }
+        if w.x < 40 { w.x = 40; w.v = max(w.v, 0) }
+
+        render()
+
+        if !collapseFired, closing, openness < 0.28 {
+            collapseFired = true
+            onCollapsed?()
+        }
+
+        let settled = h.atRest(0.08, 1.5) && w.atRest(0.08, 1.5) && tr.atRest(0.08, 1.5) && br.atRest(0.08, 1.5)
+            && swell.atRest(0.05, 0.6) && abs(swellX - swellXTarget) < 0.002 && energy < 0.02
+        if BlobView.debug {
+            dbgFrames += 1
+            if dbgFrames % 120 == 0 {
+                NSLog("blob h=%.2f/%.2f v=%.2f w=%.2f/%.2f tr=%.2f br=%.2f sw=%.2f e=%.3f open=%.2f",
+                      h.x, h.target, h.v, w.x, w.target, tr.x, br.x, swell.x, energy, openness)
+            }
+        }
+        if settled {
+            if openness > 0.01 {
+                setFastRate(false)               // aberto: segue ondulando, em ritmo baixo
+            } else {
+                h.snap(); w.snap(); tr.snap(); br.snap(); swell.snap(); swellX = swellXTarget; energy = 0
+                render()
+                if closing, !collapseFired { collapseFired = true; onCollapsed?() }
+                l.isPaused = true
+            }
+        } else {
+            setFastRate(true)
+        }
+    }
+
+    private var openness: CGFloat {
+        min(max((h.x - notchHeight) / max(openRefH - notchHeight, 1), 0), 1)
+    }
+
+    // MARK: desenho
+
+    /// Contorno com a superfície do fluido: ondas que correm pela borda + inchaço perto do cursor.
+    private func fluidPath(_ rect: CGRect, p: CGFloat) -> CGPath {
+        let shape = NotchShape(topRadius: max(tr.x, 0), bottomRadius: max(br.x, 0))
+        let spacing: CGFloat = 3
+        let base = shape.outline(in: rect, spacing: spacing)
+        let n = base.count
+        let path = CGMutablePath()
+        guard n > 3 else { return path }
+
+        let amp = p * (0.9 + 1.5 * f) * (1 + energy)
+        let sw = swell.x * p
+        let cx = rect.minX + rect.width * swellX
+        let sigma = max(rect.width * 0.18, 30)
+        let fix0 = notchHeight * 0.6, fix1 = notchHeight + 30   // topo preso: sem onda perto da tela
+        let low0 = rect.height * 0.35
+        let t = phase
+        if amp < 0.01 && abs(sw) < 0.01 {
+            path.addLines(between: base); path.closeSubpath(); return path
+        }
+
+        var out = [CGPoint](repeating: .zero, count: n)
+        for i in 0..<n {
+            let a = base[(i + n - 1) % n], b = base[(i + 1) % n], c = base[i]
+            // normal para fora (sentido horário com y para baixo → gira a tangente -90°)
+            var nx = b.y - a.y, ny = -(b.x - a.x)
+            let len = max(hypot(nx, ny), 1e-6); nx /= len; ny /= len
+            let s = CGFloat(i) * spacing
+            let wave = 0.55 * sin(s / 34 - t * 1.25)
+                     + 0.30 * sin(s / 21 + t * 0.85 + 1.7)
+                     + 0.15 * sin(s / 12.5 - t * 1.9 + 0.4)
+            let fix = smooth(fix0, fix1, c.y)
+            let low = smooth(low0, rect.maxY, c.y)
+            let dx = (c.x - cx) / sigma
+            let d = amp * wave * fix + sw * exp(-dx * dx) * low
+            out[i] = CGPoint(x: c.x + nx * d, y: c.y + ny * d)
+        }
+        path.addLines(between: out)
+        path.closeSubpath()
+        return path
+    }
+
+    private func render() {
+        let W = bounds.width, H = bounds.height
+        guard W > 0, H > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        // stretch conservando volume: a velocidade vertical estica a gota ao pingar
+        let sq = min(max(h.v * (0.00018 + 0.00055 * f), -0.10), 0.14)
+        let sy = 1 + sq, sx = 1 - sq * 0.55
+        let ew = max(w.x * sx, 1), eh = max(h.x * sy, 1)
+        let rect = CGRect(x: (W - ew) / 2, y: 0, width: ew, height: eh)
+        let p = openness
+        let down = fluidPath(rect, p: p)
+        var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: H)
+        let up = down.copy(using: &flip) ?? down
+
+        let k = 1 - 0.65 * transparency
+
+        bodyMask.path = down
+        let paint = rect.insetBy(dx: -10, dy: 0).offsetBy(dx: 0, dy: 0)
+        bodyGradient.frame = CGRect(x: paint.minX, y: 0, width: paint.width, height: eh + 10)
+        let gh = eh + 10
+        let notchStop = min(0.9, (notchHeight + 6) / gh)
+        let ink = NSColor(red: 0.015, green: 0.025, blue: 0.07, alpha: 1)
+        let navy = NSColor(red: 0.04, green: 0.09, blue: 0.26, alpha: 1)
+        let deep = NSColor(red: 0.05, green: 0.13, blue: 0.36, alpha: 1)
+        func mix(_ c: NSColor, _ a: CGFloat) -> CGColor {   // preto (fechado) → cor com alpha (aberto)
+            let alpha = 1 + (a - 1) * p
+            return NSColor(red: c.redComponent * p, green: c.greenComponent * p, blue: c.blueComponent * p, alpha: alpha).cgColor
+        }
+        bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
+                               mix(ink, 0.93 * k), mix(navy, 0.8 * k), mix(deep, 0.55 * k)]
+        bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
+                                  NSNumber(value: Double(min(0.95, notchStop + 0.2))), 0.78, 1]
+
+        lens.frame = CGRect(x: rect.midX - ew * 0.375, y: eh + 6 - 90, width: ew * 0.75, height: 180)
+        lensCore.frame = CGRect(x: rect.midX - ew * 0.14, y: eh - 2 - 26, width: ew * 0.28, height: 52)
+        lens.opacity = Float(p)
+        lensCore.opacity = Float(p)
+
+        // cáusticas: manchas de luz que nadam devagar dentro do líquido
+        let t = phase
+        let c1w = ew * 0.55, c2w = ew * 0.42
+        caustic1.frame = CGRect(x: rect.midX - c1w / 2 + sin(t * 0.31) * ew * 0.24,
+                                y: eh * 0.62 + sin(t * 0.47) * eh * 0.08 - 70, width: c1w, height: 140)
+        caustic2.frame = CGRect(x: rect.midX - c2w / 2 + sin(t * 0.23 + 2.1) * ew * 0.28,
+                                y: eh * 0.5 + sin(t * 0.39 + 1.0) * eh * 0.1 - 60, width: c2w, height: 120)
+        caustic1.opacity = Float(p * p)
+        caustic2.opacity = Float(p * p)
+
+        for l in rimGlow + [rimLine] { l.path = down }
+        rimFade.frame = CGRect(x: paint.minX, y: 0, width: paint.width, height: eh + 10)
+        let start = min(0.5, 8 / gh)
+        rimFade.locations = [0, NSNumber(value: Double(start)), NSNumber(value: Double(min(0.9, start + 0.22))), 1]
+        rimHolder.opacity = Float(p * p)
+
+        for l in haloGlow + [haloLine] { l.path = down }
+        let outside = CGMutablePath()
+        outside.addRect(bounds.insetBy(dx: -40, dy: -40))
+        outside.addPath(down)
+        haloOutsideMask.path = outside
+        haloFade.frame = CGRect(x: rect.minX - 30, y: 0, width: ew + 60, height: eh + 30)
+        haloOuter.opacity = Float(p)
+
+        glassMask.path = up
+        glassView?.layer?.opacity = Float(p)
+
+        contentMask.path = up
+        if let c = contentView_?.layer {
+            c.opacity = isShowingOpenContent() ? Float(smooth(0.35, 0.85, p)) : 1
+            // o conteúdo acompanha metade do estiramento, ancorado no topo
+            let csx = 1 - sq * 0.25, csy = 1 + sq * 0.45
+            var tf = CATransform3DIdentity
+            tf = CATransform3DTranslate(tf, W / 2, H, 0)
+            tf = CATransform3DScale(tf, csx, csy, 1)
+            tf = CATransform3DTranslate(tf, -W / 2, -H, 0)
+            c.sublayerTransform = tf
+        }
+    }
+
+    private func smooth(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = min(max((x - a) / (b - a), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+
+    private func stroke(_ l: CAShapeLayer, _ c: NSColor, _ width: CGFloat) {
+        l.fillColor = nil
+        l.strokeColor = c.cgColor
+        l.lineWidth = width
+        l.lineJoin = .round
+        l.lineCap = .round
+    }
+
+    private func buildLayers() {
+        root.isGeometryFlipped = true
+        root.masksToBounds = false
+        layer?.addSublayer(root)
+
+        let cyan = NSColor(red: 0.55, green: 0.86, blue: 1, alpha: 1)
+
+        // halo externo: traços largos e suaves (sem sombra, que custa caro com a forma mudando a cada quadro),
+        // recortados para aparecer SÓ do lado de fora — por dentro o corpo é translúcido e mostrava uma 2ª linha.
+        // 5 traços concêntricos com alpha baixo somam um degradê quase contínuo
+        for (i, l) in haloGlow.enumerated() {
+            stroke(l, cyan.withAlphaComponent(0.045), 30 - CGFloat(i) * 6)
+            haloHolder.addSublayer(l)
+        }
+        stroke(haloLine, cyan.withAlphaComponent(0.5), 2.5)
+        haloHolder.addSublayer(haloLine)
+        haloFade.colors = [NSColor.clear.cgColor, NSColor.white.withAlphaComponent(0.5).cgColor, NSColor.white.cgColor]
+        haloFade.locations = [0, 0.3, 1]
+        haloHolder.mask = haloFade
+        haloOutsideMask.fillRule = .evenOdd
+        haloOutsideMask.fillColor = NSColor.white.cgColor
+        haloOuter.mask = haloOutsideMask
+        haloOuter.addSublayer(haloHolder)
+        root.addSublayer(haloOuter)
+
+        // corpo recortado pela forma
+        body.mask = bodyMask
+        root.addSublayer(body)
+        bodyGradient.startPoint = CGPoint(x: 0.5, y: 0)
+        bodyGradient.endPoint = CGPoint(x: 0.5, y: 1)
+        body.addSublayer(bodyGradient)
+
+        // lente: luz azul refratada na base (gradiente radial = "elipse desfocada" sem blur)
+        func radial(_ l: CAGradientLayer, _ c: NSColor, _ a: CGFloat) {
+            l.type = .radial
+            l.colors = [c.withAlphaComponent(a).cgColor, c.withAlphaComponent(a * 0.35).cgColor, c.withAlphaComponent(0).cgColor]
+            l.locations = [0, 0.45, 1]
+            l.startPoint = CGPoint(x: 0.5, y: 0.5)
+            l.endPoint = CGPoint(x: 1, y: 1)
+        }
+        radial(lens, NSColor(red: 0.32, green: 0.58, blue: 1, alpha: 1), 0.55)
+        body.addSublayer(lens)
+        radial(caustic1, NSColor(red: 0.45, green: 0.85, blue: 1, alpha: 1), 0.16)
+        body.addSublayer(caustic1)
+        radial(caustic2, NSColor(red: 0.6, green: 0.5, blue: 1, alpha: 1), 0.13)
+        body.addSublayer(caustic2)
+        radial(lensCore, NSColor(red: 0.85, green: 0.88, blue: 1, alpha: 1), 0.4)
+        body.addSublayer(lensCore)
+
+        // borda acesa por dentro (só metade de cada traço fica dentro da máscara do corpo):
+        // brilho largo e fraco + linha fina e viva = espessura do vidro/menisco do líquido
+        for (i, l) in rimGlow.enumerated() { stroke(l, cyan.withAlphaComponent(0.05), 22 - CGFloat(i) * 4.2) }
+        stroke(rimLine, NSColor(red: 0.74, green: 0.93, blue: 1, alpha: 0.95), 2.6)
+        rimFade.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor,
+                          NSColor.white.withAlphaComponent(0.6).cgColor, NSColor.white.cgColor]
+        for l in rimGlow + [rimLine] { rimHolder.addSublayer(l) }
+        rimHolder.mask = rimFade
+        body.addSublayer(rimHolder)
+    }
+}
+
+/// Container do painel: vidro nativo atrás, bolha (CA) no meio, conteúdo SwiftUI na frente.
+final class NotchContainerView: NSView {
+    override var isFlipped: Bool { false }
+}
