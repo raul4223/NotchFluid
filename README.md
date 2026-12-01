@@ -1,5 +1,7 @@
 # NotchFluid
 
+![NotchFluid aberto no notch do MacBook](docs/notchfluid.png)
+
 Um app para o notch do MacBook: o notch vira uma bolha de líquido escura que se abre com a passagem do mouse e mostra música tocando, notas, timer, espelho (câmera), bandeja de arquivos/AirDrop, calendário e o andamento de agentes de código (Claude Code, Codex, Antigravity, OpenCode).
 
 Requer **macOS 26** num Mac com notch.
