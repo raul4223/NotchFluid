@@ -1,20 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleName</key><string>NotchFluid</string>
-  <key>CFBundleDisplayName</key><string>NotchFluid</string>
-  <key>CFBundleIdentifier</key><string>com.raul.notchfluid</string>
-  <key>CFBundleExecutable</key><string>NotchFluid</string>
-  <key>CFBundleIconFile</key><string>NotchFluid</string>
-  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>26.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSAudioCaptureUsageDescription</key><string>Fazer as barras do notch acompanharem o som que está tocando (só analisa o volume, nada é gravado).</string>
-  <key>NSCameraUsageDescription</key><string>O Espelho usa a câmera para mostrar seu reflexo.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Controlar e ler a música do Spotify/Música.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>Mostrar seu próximo evento no notch.</string>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>NotchFluid</string>
+	<key>CFBundleExecutable</key>
+	<string>NotchFluid</string>
+	<key>CFBundleIconFile</key>
+	<string>NotchFluid</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.raul.notchfluid</string>
+	<key>CFBundleName</key>
+	<string>NotchFluid</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Controlar e ler a música do Spotify/Música.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Fazer as barras do notch acompanharem o som que está tocando (só analisa o volume, nada é gravado).</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Mostrar seu próximo evento no notch.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>O Espelho usa a câmera para mostrar seu reflexo.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>
