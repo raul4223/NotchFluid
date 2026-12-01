@@ -15,7 +15,7 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .system: "Sistema"
         case .calendar: "Calendário"
         case .notifications: "Notificações"
-        case .timer: "Temporizador"
+        case .timer: "Relógio"
         case .downloads: "Downloads"
         case .agents: "Agentes de IA"
         case .observe: "Observar"

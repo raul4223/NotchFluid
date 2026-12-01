@@ -65,6 +65,7 @@ final class NotchViewModel: ObservableObject {
         // qualquer fonte de atividade → recalcula (receive(on: main) garante valor já armazenado)
         Publishers.MergeMany([
             timer.$isRunning.map { _ in () }.eraseToAnyPublisher(),
+            StopwatchModel.shared.$isRunning.map { _ in () }.eraseToAnyPublisher(),
             calendar.$minutesUntil.map { _ in () }.eraseToAnyPublisher(),
             agents.$running.map { _ in () }.eraseToAnyPublisher(),
             agents.$finished.map { _ in () }.eraseToAnyPublisher(),
@@ -102,7 +103,7 @@ final class NotchViewModel: ObservableObject {
         let toast = p.showAgents && agents.finished != nil
         let running = p.showAgents && !agents.running.isEmpty
         let media = p.showMedia && nowPlaying.activeTrack && !(nowPlaying.isVideo && FullscreenMonitor.shared.frontmostIsFullscreen)
-        let other = Settings.liveActivities && (timer.isRunning || calendar.minutesUntil != nil)
+        let other = Settings.liveActivities && (timer.isRunning || StopwatchModel.shared.isRunning || calendar.minutesUntil != nil)
         let live = toast || running || media || other
         guard live != hasLiveActivity || toast != agentToast || running != agentRunning || media != mediaVisible else { return }
         hasLiveActivity = live; agentToast = toast; agentRunning = running; mediaVisible = media

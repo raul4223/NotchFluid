@@ -35,13 +35,15 @@ Requer **macOS 26** num Mac com notch.
 
 O app verifica novas versões no GitHub a cada 6 horas e instala sozinho quando o notch está fechado. Em **Ajustes → Atualizações** dá para verificar na hora ou desligar a instalação automática.
 
-Depois de uma atualização o macOS pode pedir de novo as permissões (câmera, calendário, áudio), porque o app é assinado ad-hoc.
+A partir da versão 1.5 o app é assinado sempre com o mesmo certificado, então o macOS mantém as permissões (câmera, calendário, áudio) entre as atualizações. Ao passar para a 1.5 elas são pedidas uma última vez.
 
 ## Compilar
 
 ```bash
 ./install.sh          # compila e instala em /Applications
 ```
+
+O `build.sh` assina com o certificado "NotchFluid Self Signed" do Keychain quando ele existe (senão, assinatura ad-hoc). Quem compila o próprio app pode criar um certificado de assinatura de código com esse nome no Acesso às Chaves.
 
 Para publicar uma versão nova (precisa do `gh` logado):
 

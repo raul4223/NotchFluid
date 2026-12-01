@@ -3,6 +3,7 @@ import SwiftUI
 struct ClosedNotchView: View {
     @EnvironmentObject var vm: NotchViewModel
     @ObservedObject var timer = TimerModel.shared
+    @ObservedObject var stopwatch = StopwatchModel.shared
     @ObservedObject var player = NowPlayingService.shared
     @ObservedObject var calendar = CalendarService.shared
     @ObservedObject var agents = AgentMonitor.shared
@@ -16,7 +17,7 @@ struct ClosedNotchView: View {
         if agentOK { return .agent }
         if vm.mediaVisible { return .media }
         if Settings.liveActivities {
-            if timer.isRunning { return .timer }
+            if timer.isRunning || stopwatch.isRunning { return .timer }
             if calendar.minutesUntil != nil { return .calendar }
         }
         return .none
@@ -62,7 +63,9 @@ struct ClosedNotchView: View {
         case .calendar:
             Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.red)
         case .timer:
-            Image(systemName: "timer").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.nfBlue)
+            Image(systemName: timer.isRunning ? "timer" : "stopwatch")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(timer.isRunning ? ClockColors.orange : ClockColors.green)
         case .none: EmptyView()
         }
     }
@@ -76,9 +79,17 @@ struct ClosedNotchView: View {
         case .media:
             AudioBars(color: player.artworkColor)
         case .timer:
-            Text(TimerModel.format(timer.remaining))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white)
+            if timer.isRunning {
+                Text(TimerModel.format(timer.remaining))
+                    .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(.white)
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(StopwatchModel.format(stopwatch.elapsed, centis: false))
+                        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(.white)
+                }
+            }
         case .calendar:
             Text("em \(calendar.minutesUntil ?? 0) min")
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.9))

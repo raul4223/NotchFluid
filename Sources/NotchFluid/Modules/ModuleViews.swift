@@ -317,7 +317,7 @@ struct NotificationsModule: View {
     }
 }
 
-// MARK: - Temporizador
+// MARK: - Relógio (timer + cronômetro)
 
 struct TimerModule: View {
     var body: some View {
