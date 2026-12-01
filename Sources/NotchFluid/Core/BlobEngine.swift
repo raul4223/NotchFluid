@@ -34,18 +34,15 @@ final class BlobView: NSView {
     private let haloOutsideMask = CAShapeLayer()
     private let haloHolder = CALayer()
     private let haloFade = CAGradientLayer()
-    private let haloGlow = (0..<5).map { _ in CAShapeLayer() }   // degradê em camadas finas (sem sombra)
-    private let haloLine = CAShapeLayer()
+    private let halo = CAShapeLayer()
     private let body = CALayer()
     private let bodyMask = CAShapeLayer()
     private let bodyGradient = CAGradientLayer()
     private let lens = CAGradientLayer()
     private let lensCore = CAGradientLayer()
-    private let caustic1 = CAGradientLayer()
-    private let caustic2 = CAGradientLayer()
     private let rimHolder = CALayer()
     private let rimFade = CAGradientLayer()
-    private let rimGlow = (0..<5).map { _ in CAShapeLayer() }
+    private let rimGlow = CAShapeLayer()
     private let rimLine = CAShapeLayer()
 
     private weak var glassView: NSView?
@@ -110,8 +107,8 @@ final class BlobView: NSView {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
         root.frame = bounds
-        for l in [haloOuter, haloOutsideMask, haloHolder, haloLine, body, bodyMask, rimHolder, rimLine]
-            + haloGlow + rimGlow as [CALayer] { l.frame = bounds }
+        for l in [haloOuter, haloOutsideMask, haloHolder, halo, body, bodyMask, rimHolder, rimGlow, rimLine]
+            as [CALayer] { l.frame = bounds }
         glassMask.frame = glassView?.bounds ?? bounds
         contentMask.frame = contentView_?.bounds ?? bounds
         CATransaction.commit()
@@ -134,7 +131,7 @@ final class BlobView: NSView {
             collapseFired = false
             // a gota já sai com um pouco de impulso para baixo (pinga antes de espalhar)
             h.v += 260 + 340 * f
-            energy = max(energy, 0.8)          // a superfície chega agitada e acalma
+            energy = max(energy, 0.5)          // a superfície chega agitada e acalma
         case .close:
             closing = true
             collapseFired = false
@@ -251,7 +248,7 @@ final class BlobView: NSView {
         let path = CGMutablePath()
         guard n > 3 else { return path }
 
-        let amp = p * (0.9 + 1.5 * f) * (1 + energy)
+        let amp = p * (0.35 + 0.55 * f) * (1 + 0.6 * energy)
         let sw = swell.x * p
         let cx = rect.minX + rect.width * swellX
         let sigma = max(rect.width * 0.18, 30)
@@ -269,9 +266,9 @@ final class BlobView: NSView {
             var nx = b.y - a.y, ny = -(b.x - a.x)
             let len = max(hypot(nx, ny), 1e-6); nx /= len; ny /= len
             let s = CGFloat(i) * spacing
-            let wave = 0.55 * sin(s / 34 - t * 1.25)
-                     + 0.30 * sin(s / 21 + t * 0.85 + 1.7)
-                     + 0.15 * sin(s / 12.5 - t * 1.9 + 0.4)
+            // ondas longas e lentas: a superfície "respira", sem tremer
+            let wave = 0.7 * sin(s / 52 - t * 0.8)
+                     + 0.3 * sin(s / 31 + t * 0.55 + 1.7)
             let fix = smooth(fix0, fix1, c.y)
             let low = smooth(low0, rect.maxY, c.y)
             let dx = (c.x - cx) / sigma
@@ -309,13 +306,12 @@ final class BlobView: NSView {
         let notchStop = min(0.9, (notchHeight + 6) / gh)
         let ink = NSColor(red: 0.015, green: 0.025, blue: 0.07, alpha: 1)
         let navy = NSColor(red: 0.04, green: 0.09, blue: 0.26, alpha: 1)
-        let deep = NSColor(red: 0.05, green: 0.13, blue: 0.36, alpha: 1)
         func mix(_ c: NSColor, _ a: CGFloat) -> CGColor {   // preto (fechado) → cor com alpha (aberto)
             let alpha = 1 + (a - 1) * p
             return NSColor(red: c.redComponent * p, green: c.greenComponent * p, blue: c.blueComponent * p, alpha: alpha).cgColor
         }
         bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
-                               mix(ink, 0.93 * k), mix(navy, 0.8 * k), mix(deep, 0.55 * k)]
+                               mix(ink, 0.92 * k), mix(navy, 0.78 * k), mix(navy, 0.45 * k)]
         bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
                                   NSNumber(value: Double(min(0.95, notchStop + 0.2))), 0.78, 1]
 
@@ -324,23 +320,14 @@ final class BlobView: NSView {
         lens.opacity = Float(p)
         lensCore.opacity = Float(p)
 
-        // cáusticas: manchas de luz que nadam devagar dentro do líquido
-        let t = phase
-        let c1w = ew * 0.55, c2w = ew * 0.42
-        caustic1.frame = CGRect(x: rect.midX - c1w / 2 + sin(t * 0.31) * ew * 0.24,
-                                y: eh * 0.62 + sin(t * 0.47) * eh * 0.08 - 70, width: c1w, height: 140)
-        caustic2.frame = CGRect(x: rect.midX - c2w / 2 + sin(t * 0.23 + 2.1) * ew * 0.28,
-                                y: eh * 0.5 + sin(t * 0.39 + 1.0) * eh * 0.1 - 60, width: c2w, height: 120)
-        caustic1.opacity = Float(p * p)
-        caustic2.opacity = Float(p * p)
 
-        for l in rimGlow + [rimLine] { l.path = down }
+        for l in [rimGlow, rimLine] { l.path = down }
         rimFade.frame = CGRect(x: paint.minX, y: 0, width: paint.width, height: eh + 10)
         let start = min(0.5, 8 / gh)
         rimFade.locations = [0, NSNumber(value: Double(start)), NSNumber(value: Double(min(0.9, start + 0.22))), 1]
         rimHolder.opacity = Float(p * p)
 
-        for l in haloGlow + [haloLine] { l.path = down }
+        halo.path = down
         let outside = CGMutablePath()
         outside.addRect(bounds.insetBy(dx: -40, dy: -40))
         outside.addPath(down)
@@ -384,15 +371,14 @@ final class BlobView: NSView {
 
         let cyan = NSColor(red: 0.55, green: 0.86, blue: 1, alpha: 1)
 
-        // halo externo: traços largos e suaves (sem sombra, que custa caro com a forma mudando a cada quadro),
-        // recortados para aparecer SÓ do lado de fora — por dentro o corpo é translúcido e mostrava uma 2ª linha.
-        // 5 traços concêntricos com alpha baixo somam um degradê quase contínuo
-        for (i, l) in haloGlow.enumerated() {
-            stroke(l, cyan.withAlphaComponent(0.045), 30 - CGFloat(i) * 6)
-            haloHolder.addSublayer(l)
-        }
-        stroke(haloLine, cyan.withAlphaComponent(0.5), 2.5)
-        haloHolder.addSublayer(haloLine)
+        // halo externo com brilho, recortado para aparecer SÓ do lado de fora —
+        // por dentro o corpo é translúcido e o halo aparecia como uma 2ª linha deslocada.
+        stroke(halo, cyan.withAlphaComponent(0.5), 2)
+        halo.shadowColor = cyan.cgColor
+        halo.shadowRadius = 9
+        halo.shadowOpacity = 0.8
+        halo.shadowOffset = .zero
+        haloHolder.addSublayer(halo)
         haloFade.colors = [NSColor.clear.cgColor, NSColor.white.withAlphaComponent(0.5).cgColor, NSColor.white.cgColor]
         haloFade.locations = [0, 0.3, 1]
         haloHolder.mask = haloFade
@@ -412,27 +398,26 @@ final class BlobView: NSView {
         // lente: luz azul refratada na base (gradiente radial = "elipse desfocada" sem blur)
         func radial(_ l: CAGradientLayer, _ c: NSColor, _ a: CGFloat) {
             l.type = .radial
-            l.colors = [c.withAlphaComponent(a).cgColor, c.withAlphaComponent(a * 0.35).cgColor, c.withAlphaComponent(0).cgColor]
-            l.locations = [0, 0.45, 1]
+            l.colors = [c.withAlphaComponent(a).cgColor, c.withAlphaComponent(0).cgColor]
             l.startPoint = CGPoint(x: 0.5, y: 0.5)
             l.endPoint = CGPoint(x: 1, y: 1)
         }
         radial(lens, NSColor(red: 0.32, green: 0.58, blue: 1, alpha: 1), 0.55)
         body.addSublayer(lens)
-        radial(caustic1, NSColor(red: 0.45, green: 0.85, blue: 1, alpha: 1), 0.16)
-        body.addSublayer(caustic1)
-        radial(caustic2, NSColor(red: 0.6, green: 0.5, blue: 1, alpha: 1), 0.13)
-        body.addSublayer(caustic2)
         radial(lensCore, NSColor(red: 0.85, green: 0.88, blue: 1, alpha: 1), 0.4)
         body.addSublayer(lensCore)
 
         // borda acesa por dentro (só metade de cada traço fica dentro da máscara do corpo):
         // brilho largo e fraco + linha fina e viva = espessura do vidro/menisco do líquido
-        for (i, l) in rimGlow.enumerated() { stroke(l, cyan.withAlphaComponent(0.05), 22 - CGFloat(i) * 4.2) }
-        stroke(rimLine, NSColor(red: 0.74, green: 0.93, blue: 1, alpha: 0.95), 2.6)
+        stroke(rimGlow, cyan.withAlphaComponent(0.45), 9)
+        rimGlow.shadowColor = NSColor(red: 0.45, green: 0.7, blue: 1, alpha: 1).cgColor
+        rimGlow.shadowRadius = 7
+        rimGlow.shadowOpacity = 0.9
+        rimGlow.shadowOffset = .zero
+        stroke(rimLine, NSColor(red: 0.72, green: 0.92, blue: 1, alpha: 0.95), 1.6)
         rimFade.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor,
                           NSColor.white.withAlphaComponent(0.6).cgColor, NSColor.white.cgColor]
-        for l in rimGlow + [rimLine] { rimHolder.addSublayer(l) }
+        for l in [rimGlow, rimLine] { rimHolder.addSublayer(l) }
         rimHolder.mask = rimFade
         body.addSublayer(rimHolder)
     }
