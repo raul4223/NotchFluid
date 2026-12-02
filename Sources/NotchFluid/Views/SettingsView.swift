@@ -111,6 +111,13 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Relógio") {
+                Toggle("Inverter a rolagem no timer", isOn: $prefs.timerScrollInverted)
+                Text(prefs.timerScrollInverted
+                     ? "Rolar para baixo sobre as horas, os minutos ou os segundos aumenta o tempo."
+                     : "Rolar para cima sobre as horas, os minutos ou os segundos aumenta o tempo.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Mídia") {
                 Toggle("Mostrar o que está tocando no notch", isOn: $prefs.showMedia)
             }

@@ -27,20 +27,6 @@ final class TimerModel: ObservableObject {
     }
     func add(_ secs: Int) { set(remaining + secs) }
 
-    /// Passo do scroll: segundos até 59 s, minutos até 59 min, depois horas.
-    /// Subindo: 59 s → 1 min, 59 min → 1 h. Descendo: 1 min → 59 s, 1 h → 59 min.
-    func scroll(_ dir: Int) {
-        guard dir != 0 else { return }
-        if dir > 0 {
-            let step = remaining < 60 ? 1 : (remaining < 3600 ? 60 : 3600)
-            set(remaining + step)
-        } else {
-            let v = remaining
-            let step = v <= 60 ? 1 : (v <= 3600 ? 60 : 3600)
-            set(v - step)
-        }
-    }
-
     private func set(_ value: Int) {
         remaining = min(max(0, value), Self.maxSeconds)
         if isRunning {

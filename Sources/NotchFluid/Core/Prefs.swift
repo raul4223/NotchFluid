@@ -11,6 +11,8 @@ final class Prefs: ObservableObject {
     @Published var fluidity: Double { didSet { d.set(fluidity, forKey: "fluidity") } }
     /// Vidro fosco (desfoca o que está atrás, mais legível) em vez da lente transparente.
     @Published var frosted: Bool { didSet { d.set(frosted, forKey: "frosted") } }
+    /// Inverte a rolagem sobre os números do timer (padrão: rolar para cima aumenta).
+    @Published var timerScrollInverted: Bool { didSet { d.set(timerScrollInverted, forKey: "timerScrollInverted") } }
     /// Paleta de cores da bolha (id de NotchPalette.presets ou "custom").
     @Published var paletteID: String { didSet { d.set(paletteID, forKey: "paletteID") } }
     /// Cor escolhida para a paleta personalizada (hex RRGGBB).
@@ -30,6 +32,7 @@ final class Prefs: ObservableObject {
         transparency = d.object(forKey: "transparencyV2") as? Double ?? 0.45
         fluidity     = d.object(forKey: "fluidity") as? Double ?? 0.5
         frosted      = d.object(forKey: "frosted") as? Bool ?? false
+        timerScrollInverted = d.bool(forKey: "timerScrollInverted")
         paletteID    = d.string(forKey: "paletteID") ?? "oceano"
         customColorHex = d.string(forKey: "customColorHex") ?? "3D7BFF"
         showAgents   = d.object(forKey: "showAgents") as? Bool ?? true

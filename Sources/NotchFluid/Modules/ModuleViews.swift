@@ -321,11 +321,10 @@ struct NotificationsModule: View {
 
 struct TimerModule: View {
     var body: some View {
-        HStack {
-            Spacer()
-            TimerWidget().frame(width: 420).widgetCard(glow: true)
-            Spacer()
-        }
+        // ocupa o notch aberto inteiro
+        TimerWidget(wide: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .widgetCard(glow: true)
     }
 }
 
