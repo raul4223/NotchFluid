@@ -21,15 +21,25 @@ struct ScrollCatcher: NSViewRepresentable {
         override func mouseEntered(with event: NSEvent) { owner?.onHover(true) }
         override func mouseExited(with event: NSEvent) { owner?.onHover(false); acc = 0 }
         override func scrollWheel(with event: NSEvent) {
-            // trackpad: um passo a cada ~10 pt de deslize; roda do mouse: um passo por "clique"
-            let step: CGFloat = event.hasPreciseScrollingDeltas ? 10 : 1
+            // Inércia (o "deslize" que continua depois de soltar os dedos) não conta: só o movimento real.
+            if event.momentumPhase != [] { acc = 0; return }
             let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+            guard dy != 0 else { if event.phase == .ended || event.phase == .cancelled { acc = 0 }; return }
+            if !event.hasPreciseScrollingDeltas {
+                // roda do mouse: exatamente um passo por "clique", qualquer que seja a aceleração
+                owner?.onScroll(dy > 0 ? 1 : -1)
+                return
+            }
+            // trackpad: um passo a cada ~28 pt de deslize, para dar para ir de um em um
+            if event.phase == .began { acc = 0 }
+            if (acc > 0 && dy < 0) || (acc < 0 && dy > 0) { acc = 0 }   // mudou de direção: recomeça
             acc += dy
+            let step: CGFloat = 28
             while abs(acc) >= step {
                 owner?.onScroll(acc > 0 ? 1 : -1)
                 acc -= acc > 0 ? step : -step
             }
-            if event.phase == .ended || event.momentumPhase == .ended { acc = 0 }
+            if event.phase == .ended || event.phase == .cancelled { acc = 0 }
         }
     }
 }
@@ -100,6 +110,7 @@ private struct TimerDigits: View {
     @ObservedObject var prefs = Prefs.shared
     let size: CGFloat
     @LState private var hover: Int? = nil
+    private static let demo = CommandLine.arguments.contains("--demo-clock")   // gravação: ignora o cursor
 
     var body: some View {
         HStack(spacing: 0) {
@@ -132,7 +143,7 @@ private struct TimerDigits: View {
                     let dir = prefs.timerScrollInverted ? -d : d
                     withAnimation(Anim.tab) { t.adjust(component: i, by: dir) }
                 },
-                onHover: { h in withAnimation(.easeOut(duration: 0.12)) { hover = h ? i : (hover == i ? nil : hover) } }))
+                onHover: { h in guard !Self.demo else { return }; withAnimation(.easeOut(duration: 0.12)) { hover = h ? i : (hover == i ? nil : hover) } }))
     }
 }
 

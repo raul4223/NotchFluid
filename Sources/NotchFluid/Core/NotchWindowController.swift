@@ -101,7 +101,19 @@ final class NotchWindowController {
         // Argumento de linha de comando para verificação visual: --open home|tray|onboarding|drop
         let args = CommandLine.arguments
         if args.contains("--show-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { SettingsWindow.shared.show() } }
-        if args.contains("--animate-loop") {
+        if args.contains("--demo-clock") {
+            // Gravação do README: abre o Relógio, monta 15 min com os atalhos, inicia e fecha.
+            let t = TimerModel.shared
+            t.reset()
+            func at(_ d: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: f) }
+            at(0.8) { self.vm.isPinned = true; self.vm.open(.timer) }
+            at(2.0) { withAnimation(Anim.tab) { t.add(300) } }
+            at(2.7) { withAnimation(Anim.tab) { t.add(600) } }
+            at(3.4) { withAnimation(Anim.tab) { t.add(1) } }
+            at(4.1) { t.start() }
+            at(6.8) { self.vm.isPinned = false; self.vm.close() }
+            at(8.0) { t.reset() }
+        } else if args.contains("--animate-loop") {
             Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                 guard let vm = self?.vm else { return }
                 if vm.state == .open { vm.close() } else { vm.open(.home) }

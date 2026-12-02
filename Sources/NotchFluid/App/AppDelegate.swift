@@ -4,10 +4,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         controller = NotchWindowController()
         controller.show()
-        NowPlayingService.shared.start()
+        // --demo-clock (gravação do README): sem música e sem agentes de quem está gravando
+        let demo = CommandLine.arguments.contains("--demo-clock")
+        if !demo { NowPlayingService.shared.start() }
         CalendarService.shared.start()
         FullscreenMonitor.shared.start()
-        AgentMonitor.shared.start()
+        if !demo { AgentMonitor.shared.start() }
         Updater.shared.isBusy = { [weak self] in self?.controller.vm.state == .open }
         Updater.shared.start()
         let args = CommandLine.arguments
