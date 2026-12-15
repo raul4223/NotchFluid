@@ -111,6 +111,50 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Recanto") {
+                let ws = prefs.homeWidgets
+                ForEach(ws) { w in
+                    let i = ws.firstIndex(of: w)!
+                    HStack(spacing: 8) {
+                        Image(systemName: w.icon).foregroundStyle(w.color).frame(width: 20)
+                        Text(w.title)
+                        Spacer()
+                        Button { moveHome(i, -1) } label: { Image(systemName: "chevron.up") }
+                            .buttonStyle(.borderless).disabled(i == 0)
+                        Button { moveHome(i, 1) } label: { Image(systemName: "chevron.down") }
+                            .buttonStyle(.borderless).disabled(i == ws.count - 1)
+                        Button { prefs.homeWidgets.removeAll { $0 == w } } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                        }
+                        .buttonStyle(.borderless).help("Tirar do Recanto")
+                    }
+                }
+                let missing = HomeWidget.allCases.filter { !ws.contains($0) }
+                if !missing.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("Adicionar").foregroundStyle(.secondary)
+                        ForEach(missing) { w in
+                            Button { prefs.homeWidgets = ws + [w] } label: { Label(w.title, systemImage: w.icon) }
+                                .disabled(!HomeLayout.fits(ws + [w]))
+                        }
+                    }
+                }
+                Text("Cabem até 3 ou 4 widgets, conforme a largura de cada um. No notch, passe o mouse no Recanto e clique no lápis para editar ali mesmo.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Restaurar padrão") { prefs.homeWidgets = HomeWidget.defaults }
+                    Spacer()
+                    Button("Editar no notch") {
+                        guard let vm else { return }
+                        vm.previewPinned = true
+                        vm.isPinned = true
+                        vm.open(.home)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            NotificationCenter.default.post(name: .nfEditHome, object: nil)
+                        }
+                    }
+                }
+            }
             Section("Relógio") {
                 Toggle("Inverter a rolagem no timer", isOn: $prefs.timerScrollInverted)
                 Text(prefs.timerScrollInverted
@@ -217,6 +261,13 @@ struct SettingsView: View {
     }
 
     private var roundLabel: String { prefs.roundness < 0.8 ? "Retas" : (prefs.roundness > 1.25 ? "Bolha" : "Padrão") }
+    private func moveHome(_ i: Int, _ d: Int) {
+        var ws = prefs.homeWidgets
+        guard ws.indices.contains(i + d) else { return }
+        ws.swapAt(i, i + d)
+        prefs.homeWidgets = ws
+    }
+
     private var fluidLabel: String { prefs.fluidity < 0.3 ? "Firme" : (prefs.fluidity > 0.7 ? "Gelatinoso" : "Padrão") }
 }
 extension Notification.Name { static let liveActivitiesChanged = Notification.Name("liveActivitiesChanged") }

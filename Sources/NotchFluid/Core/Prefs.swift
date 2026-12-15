@@ -27,6 +27,12 @@ final class Prefs: ObservableObject {
     /// Módulo exibido ao abrir o notch (escolhido na grade). rawValue de NotchTab.
     @Published var pinnedModule: String { didSet { d.set(pinnedModule, forKey: "pinnedModule") } }
     var pinnedTab: NotchTab { NotchTab(rawValue: pinnedModule) ?? .home }
+    /// Widgets do Recanto, na ordem em que aparecem (rawValues de HomeWidget).
+    @Published var homeWidgetIDs: [String] { didSet { d.set(homeWidgetIDs, forKey: "homeWidgets") } }
+    var homeWidgets: [HomeWidget] {
+        get { homeWidgetIDs.compactMap(HomeWidget.init(rawValue:)) }
+        set { homeWidgetIDs = newValue.map(\.rawValue) }
+    }
     private init() {
         roundness    = d.object(forKey: "roundness") as? Double ?? 1.0
         transparency = d.object(forKey: "transparencyV2") as? Double ?? 0.45
@@ -39,5 +45,6 @@ final class Prefs: ObservableObject {
         showMedia    = d.object(forKey: "showMedia") as? Bool ?? true
         agentSound   = d.object(forKey: "agentSound") as? Bool ?? true
         pinnedModule = d.string(forKey: "pinnedModule") ?? "home"
+        homeWidgetIDs = d.stringArray(forKey: "homeWidgets") ?? HomeWidget.defaults.map(\.rawValue)
     }
 }

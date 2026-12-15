@@ -121,6 +121,11 @@ final class NotchWindowController {
         } else if let i = args.firstIndex(of: "--open"), i + 1 < args.count, let t = NotchTab(rawValue: args[i + 1]) {
             vm.isPinned = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.vm.open(t) }
+            if args.contains("--edit-home") {   // abre o Recanto já em edição (capturas/testes)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    NotificationCenter.default.post(name: .nfEditHome, object: nil)
+                }
+            }
         } else if !Settings.didOnboard {
             vm.open(.onboarding)
         }
