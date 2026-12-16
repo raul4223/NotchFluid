@@ -214,6 +214,7 @@ final class AgentMonitor: ObservableObject {
             let lines = tailLines(path, bytes: bytes)
             var status: Obs.Status?
             var started: Date?
+            var localOutput = false        // vimos a saída de um comando local logo depois desta linha
             for l in lines.reversed() {
                 guard let o = json(l), let type = o["type"] as? String, type == "user" || type == "assistant" else { continue }
                 if (o["isSidechain"] as? Bool) == true { continue }
@@ -226,8 +227,15 @@ final class AgentMonitor: ObservableObject {
                             userText = arr.compactMap { $0["text"] as? String }.joined(separator: " ")
                         }
                     }
-                    // saídas de comandos locais (/model, /clear…) não iniciam turno
-                    if let t = userText, t.hasPrefix("<local-command") { continue }
+                    // comandos locais (/model, /plugin, /clear…) não iniciam turno: o arquivo grava
+                    // caveat, <command-name> e <local-command-stdout>. O <command-name> só é pulado
+                    // quando vem com saída local; um /skill sem saída é um prompt de verdade.
+                    if let t = userText {
+                        if t.hasPrefix("<local-command-stdout") || t.hasPrefix("<local-command-stderr") { localOutput = true; continue }
+                        if t.hasPrefix("<local-command") { continue }
+                        if t.hasPrefix("<command-name>") && localOutput { localOutput = false; continue }
+                    }
+                    localOutput = false
                 }
                 if status == nil {
                     if type == "assistant" {
