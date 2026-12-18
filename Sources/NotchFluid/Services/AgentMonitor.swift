@@ -44,6 +44,7 @@ final class AgentMonitor: ObservableObject {
     private var claudeCache: [String: (mtime: Date, status: Obs.Status, started: Date?)] = [:]
     private var codexCache: [String: (mtime: Date, status: Obs.Status?, started: Date?, fullScanned: Bool)] = [:]
     private var agActive: [String: Date] = [:]          // Antigravity: id → início (primeira vez visto ativo)
+    private var agCache: [String: (mtime: Date, status: Obs.Status?, started: Date?, ended: Date?)] = [:]  // transcript.jsonl
     private var agAppCheckedAt = Date.distantPast
     private var agAppOpen = false
     private var openCodeNextRun = Date.distantPast
@@ -377,11 +378,11 @@ final class AgentMonitor: ObservableObject {
         return p.terminationStatus == 0 ? data : nil
     }
 
-    // MARK: - Antigravity (heurística)
+    // MARK: - Antigravity
 
-    /// APROXIMADO: o Antigravity não grava marcador de fim de turno. Consideramos "rodando" quando o
-    /// arquivo da conversa foi modificado há < 6 s e "terminado" após ≥ 20 s sem escrita. Um comando
-    /// longo sem escrita pode gerar "terminou" cedo demais.
+    /// Formato atual: cada conversa grava os passos em brain/<uuid>/.system_generated/logs/transcript.jsonl.
+    /// Início do turno = último `USER_INPUT`; fim = `PLANNER_RESPONSE` concluído sem chamar ferramenta.
+    /// Formato antigo (conversations/<uuid>.pb): sem marcador de fim, cai na heurística por tempo de escrita.
     private func scanAntigravity(_ now: Date) -> [Obs]? {
         // NSWorkspace.runningApplications é caro: reavalia só a cada 10 s
         if now.timeIntervalSince(agAppCheckedAt) >= 10 {
@@ -392,13 +393,38 @@ final class AgentMonitor: ObservableObject {
         }
         guard agAppOpen else {
             agActive.removeAll()
+            agCache.removeAll()
             return []
         }
         let root = AgentKind.antigravity.dataPath
         var out: [Obs] = []
+
+        // formato atual: transcript.jsonl
+        var handled = Set<String>()
+        var seen = Set<String>()
+        for uuid in (try? fm.contentsOfDirectory(atPath: root + "/brain")) ?? [] {
+            let path = root + "/brain/" + uuid + "/.system_generated/logs/transcript.jsonl"
+            guard let m = mtime(path), now.timeIntervalSince(m) <= 30 * 60 else { continue }
+            seen.insert(path)
+            handled.insert(uuid)
+            var entry = agCache[path]
+            if entry == nil || entry!.mtime != m {
+                let r = parseAntigravity(path, knownStart: entry?.started)
+                entry = (m, r?.status ?? entry?.status, r?.started ?? entry?.started, r?.ended)
+                agCache[path] = entry
+            }
+            guard let e = entry, let st = e.status else { continue }
+            out.append(Obs(id: "antigravity:" + uuid, kind: .antigravity, status: st, startedAt: e.started,
+                           activity: m, endedAt: st == .finished ? (e.ended ?? m) : nil))
+        }
+        agCache = agCache.filter { seen.contains($0.key) }
+
+        // formato antigo (.pb): APROXIMADO. "Rodando" quando o arquivo foi modificado há < 6 s e
+        // "terminado" após ≥ 20 s sem escrita. Um comando longo sem escrita pode gerar "terminou" cedo demais.
         var live = Set<String>()
         for f in files(in: root + "/conversations", ext: "pb", within: 120, now: now) {
             let uuid = ((f.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            guard !handled.contains(uuid) else { continue }
             // atividade = a mais recente entre o .pb e os arquivos rasos de brain/<uuid>/
             var newest = f.mtime
             if let items = try? fm.contentsOfDirectory(atPath: root + "/brain/" + uuid) {
@@ -425,5 +451,42 @@ final class AgentMonitor: ObservableObject {
             agActive[id] = nil
         }
         return out
+    }
+
+    private static let agUserMark = Data("\"type\":\"USER_INPUT\"".utf8)
+
+    /// Status do último turno de um transcript.jsonl do Antigravity.
+    private func parseAntigravity(_ path: String, knownStart: Date?) -> (status: Obs.Status, started: Date?, ended: Date?)? {
+        var status: Obs.Status?
+        var started: Date?
+        for l in tailLines(path, bytes: 256 * 1024).reversed() {
+            if status == nil {
+                // última linha completa decide o estado (a que está sendo escrita pode estar cortada)
+                guard let o = json(l), let type = o["type"] as? String else { continue }
+                if type == "PLANNER_RESPONSE", (o["status"] as? String) == "DONE",
+                   ((o["tool_calls"] as? [Any])?.isEmpty ?? true) {
+                    return (.finished, nil, parseDate(o["created_at"]))
+                }
+                status = .running
+                if type == "USER_INPUT" { started = parseDate(o["created_at"]); break }
+                continue
+            }
+            if l.range(of: Self.agUserMark) != nil, let o = json(l), (o["type"] as? String) == "USER_INPUT" {
+                started = parseDate(o["created_at"])
+                break
+            }
+        }
+        guard let status else { return nil }
+        if started == nil { started = knownStart ?? lastJSONLine(path, containing: Self.agUserMark).flatMap { parseDate($0["created_at"]) } }
+        return (status, started, nil)
+    }
+
+    /// Última linha JSON do arquivo que contém `marker` (arquivo mapeado em memória, sem decodificar tudo).
+    private func lastJSONLine(_ path: String, containing marker: Data) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped),
+              let r = data.range(of: marker, options: .backwards) else { return nil }
+        let start = data[..<r.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
+        let end = data[r.upperBound...].firstIndex(of: 0x0A) ?? data.endIndex
+        return json(Data(data[start..<end]))
     }
 }
