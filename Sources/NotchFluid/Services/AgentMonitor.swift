@@ -42,7 +42,7 @@ final class AgentMonitor: ObservableObject {
     private var prev: [String: AgentSession] = [:]
     private var last: [AgentKind: [Obs]] = [:]
     private var claudeCache: [String: (mtime: Date, status: Obs.Status, started: Date?)] = [:]
-    private var codexCache: [String: (mtime: Date, status: Obs.Status?, started: Date?)] = [:]
+    private var codexCache: [String: (mtime: Date, status: Obs.Status?, started: Date?, fullScanned: Bool)] = [:]
     private var agActive: [String: Date] = [:]          // Antigravity: id → início (primeira vez visto ativo)
     private var agAppCheckedAt = Date.distantPast
     private var agAppOpen = false
@@ -273,8 +273,16 @@ final class AgentMonitor: ObservableObject {
                 seen.insert(f.path)
                 var entry = codexCache[f.path]
                 if entry == nil || entry!.mtime != f.mtime {
-                    let r = parseCodex(f.path)
-                    entry = (f.mtime, r?.status, r?.started)
+                    if let r = parseCodex(f.path) {
+                        entry = (f.mtime, r.status, r.started, entry?.fullScanned ?? false)
+                    } else if let prev = entry, prev.status != nil || prev.fullScanned {
+                        // a cauda só tem conteúdo da tarefa (prints, saídas longas): mantém o último status
+                        entry = (f.mtime, prev.status, prev.started, prev.fullScanned)
+                    } else {
+                        // primeira vez sem marca na cauda: procura a última marca no arquivo inteiro (uma vez)
+                        let r = scanCodexFull(f.path)
+                        entry = (f.mtime, r?.status, r?.started, true)
+                    }
                     codexCache[f.path] = entry
                 }
                 guard let e = entry, let st = e.status else { continue }
@@ -300,6 +308,27 @@ final class AgentMonitor: ObservableObject {
             }
         }
         return nil
+    }
+
+    /// Procura a última marca de tarefa no arquivo inteiro (mapeado em memória, sem decodificar tudo).
+    /// Usado quando a tarefa escreveu tanto que o `task_started` saiu da cauda lida por `parseCodex`.
+    /// O padrão sem barras não casa com o mesmo texto escapado dentro do conteúdo de mensagens.
+    private func scanCodexFull(_ path: String) -> (status: Obs.Status, started: Date?)? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return nil }
+        let marks: [(String, Obs.Status)] = [("\"type\":\"task_started\"", .running),
+                                             ("\"type\":\"task_complete\"", .finished),
+                                             ("\"type\":\"turn_aborted\"", .aborted)]
+        var best: (range: Range<Data.Index>, status: Obs.Status)?
+        for (m, st) in marks {
+            if let r = data.range(of: Data(m.utf8), options: .backwards),
+               best == nil || r.lowerBound > best!.range.lowerBound { best = (r, st) }
+        }
+        guard let best else { return nil }
+        let nl = UInt8(0x0A)
+        let start = data[..<best.range.lowerBound].lastIndex(of: nl).map { $0 + 1 } ?? data.startIndex
+        let end = data[best.range.upperBound...].firstIndex(of: nl) ?? data.endIndex
+        guard let o = json(Data(data[start..<end])), (o["type"] as? String) == "event_msg" else { return nil }
+        return (best.status, best.status == .running ? parseDate(o["timestamp"]) : nil)
     }
 
     // MARK: - OpenCode (SQLite via /usr/bin/sqlite3 -readonly)
