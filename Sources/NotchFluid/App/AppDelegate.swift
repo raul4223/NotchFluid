@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bag = Set<AnyCancellable>()
     private var permissionTimer: Timer?
     func applicationDidFinishLaunching(_ n: Notification) {
+        EditMenu.install()
         controller = NotchWindowController()
         controller.show()
         // --demo-clock (gravação do README): sem música e sem agentes de quem está gravando
