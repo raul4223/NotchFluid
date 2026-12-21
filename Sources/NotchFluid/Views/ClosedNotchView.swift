@@ -7,9 +7,10 @@ struct ClosedNotchView: View {
     @ObservedObject var player = NowPlayingService.shared
     @ObservedObject var calendar = CalendarService.shared
     @ObservedObject var agents = AgentMonitor.shared
+    @ObservedObject var awake = AwakeModel.shared
 
     // prioridade: toast de agente > agente rodando > mídia > timer > calendário
-    enum Mode { case agentToast, agent, media, timer, calendar, none }
+    enum Mode { case agentToast, agent, media, timer, calendar, awake, none }
     var mode: Mode {
         if vm.agentToast, agents.finished != nil { return .agentToast }
         let agentOK = vm.agentRunning && !agents.running.isEmpty
@@ -19,9 +20,12 @@ struct ClosedNotchView: View {
         if Settings.liveActivities {
             if timer.isRunning || stopwatch.isRunning { return .timer }
             if calendar.minutesUntil != nil { return .calendar }
+            if awake.isOn { return .awake }
         }
         return .none
     }
+
+    private var asking: Bool { if case .ask? = vm.alert { return true }; return false }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -32,8 +36,11 @@ struct ClosedNotchView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: vm.notchSize.height)
-            .opacity(vm.hasLiveActivity && vm.state != .open ? 1 : 0)
-            if vm.chooserVisible {
+            .opacity(vm.hasLiveActivity && vm.state != .open && !vm.wingsTucked && !asking ? 1 : 0)
+            if let a = vm.alert {
+                AlertContent(alert: a).padding(.top, a.isLevel ? -4 : 0)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
+            } else if vm.chooserVisible {
                 WingChooser()
                     .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .top)))
             }
@@ -66,6 +73,8 @@ struct ClosedNotchView: View {
             Image(systemName: timer.isRunning ? "timer" : "stopwatch")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(timer.isRunning ? ClockColors.orange : ClockColors.green)
+        case .awake:
+            Image(systemName: "cup.and.saucer.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(ClockColors.orange)
         case .none: EmptyView()
         }
     }
@@ -94,6 +103,10 @@ struct ClosedNotchView: View {
             Text("em \(calendar.minutesUntil ?? 0) min")
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
                 .lineLimit(1).fixedSize()
+        case .awake:
+            TimelineView(.periodic(from: .now, by: 1)) { c in
+                Text(awake.label(at: c.date)).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.white)
+            }
         case .none: EmptyView()
         }
     }

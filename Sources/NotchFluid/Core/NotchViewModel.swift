@@ -14,7 +14,7 @@ enum WingChoice: String { case agent, media }
 enum NotchMetrics {
     static let panelSize = CGSize(width: 1040, height: 520)  // janela fixa e transparente; só a forma é desenhada. Folga para o quique com fluidez alta (a bolha passa de 840 de largura) e o onboarding de 430 + sombra
     static let openSize  = CGSize(width: 840, height: 266)   // forma aberta (Recanto/Bandeja)
-    static let onboardingSize = CGSize(width: 560, height: 430)
+    static let onboardingSize = CGSize(width: 660, height: 440)
     static let peekGrow  = CGSize(width: 14, height: 5)      // quanto cresce no hover
     static let activityExtraWidth: CGFloat = 120             // largura extra quando há live activity
 }
@@ -49,7 +49,7 @@ final class NotchViewModel: ObservableObject {
     /// Tamanho em que o conteúdo é diagramado (o aberto mantém o tamanho aberto enquanto a bolha fecha).
     var contentTarget: ShapeTarget { displayOpen ? lastOpenTarget : toTarget }
     /// Agente rodando E mídia tocando: no hover aparecem os dois bloquinhos para escolher.
-    var chooserVisible: Bool { state == .peek && agentRunning && mediaVisible && !agentToast }
+    var chooserVisible: Bool { state == .peek && !wingsTucked && alert == nil && agentRunning && mediaVisible && !agentToast }
 
     let timer = TimerModel.shared
     let nowPlaying = NowPlayingService.shared
@@ -60,12 +60,16 @@ final class NotchViewModel: ObservableObject {
     @Published var agentToast = false               // toast "X terminou" no notch fechado
     @Published var agentRunning = false             // asas de agente
     @Published var mediaVisible = false             // asas de mídia (música/vídeo tocando)
+    /// Aviso na tela (volume, bateria, download, mensagem…).
+    @Published private(set) var alert: NotchAlert?
+    private var alertReplying = false
 
     init() {
         // qualquer fonte de atividade → recalcula (receive(on: main) garante valor já armazenado)
         Publishers.MergeMany([
             timer.$isRunning.map { _ in () }.eraseToAnyPublisher(),
             StopwatchModel.shared.$isRunning.map { _ in () }.eraseToAnyPublisher(),
+            AwakeModel.shared.$isOn.map { _ in () }.eraseToAnyPublisher(),
             calendar.$minutesUntil.map { _ in () }.eraseToAnyPublisher(),
             agents.$running.map { _ in () }.eraseToAnyPublisher(),
             agents.$finished.map { _ in () }.eraseToAnyPublisher(),
@@ -79,6 +83,14 @@ final class NotchViewModel: ObservableObject {
         .receive(on: DispatchQueue.main)
         .sink { [weak self] _ in self?.recomputeActivity() }
         .store(in: &bag)
+        AlertCenter.shared.$current.combineLatest(AlertCenter.shared.$replying)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] a, r in
+                guard let self, a != self.alert || r != self.alertReplying else { return }
+                self.alert = a; self.alertReplying = r
+                if self.state != .open, self.computeTarget() != self.toTarget { self.retarget(.peek) }
+            }
+            .store(in: &bag)
         Prefs.shared.$roundness
             .dropFirst()
             .debounce(for: .milliseconds(30), scheduler: DispatchQueue.main)
@@ -103,12 +115,22 @@ final class NotchViewModel: ObservableObject {
         let toast = p.showAgents && agents.finished != nil
         let running = p.showAgents && !agents.running.isEmpty
         let media = p.showMedia && nowPlaying.activeTrack && !(nowPlaying.isVideo && FullscreenMonitor.shared.frontmostIsFullscreen)
-        let other = Settings.liveActivities && (timer.isRunning || StopwatchModel.shared.isRunning || calendar.minutesUntil != nil)
+        let other = Settings.liveActivities && (timer.isRunning || StopwatchModel.shared.isRunning || AwakeModel.shared.isOn || calendar.minutesUntil != nil)
         let live = toast || running || media || other
         guard live != hasLiveActivity || toast != agentToast || running != agentRunning || media != mediaVisible else { return }
         hasLiveActivity = live; agentToast = toast; agentRunning = running; mediaVisible = media
         if state != .open, computeTarget() != toTarget { retarget(.peek) }     // as asas "escorrem" para os lados
     }
+
+    /// Asas recolhidas porque o mouse está sobre elas (dá acesso aos ícones da barra de menus).
+    @Published private(set) var wingsTucked = false
+    func tuckWings(_ on: Bool) {
+        guard on != wingsTucked else { return }
+        withAnimation(Anim.peek) { wingsTucked = on }
+        if state == .peek { state = .closed }
+        if state != .open { retarget(.peek) }
+    }
+    var wingsWidth: CGFloat { wingsTucked ? 0 : closedExtraWidth }
 
     /// Largura extra do notch fechado conforme a atividade (toast > agente/mídia > timer/calendário).
     var closedExtraWidth: CGFloat {
@@ -118,13 +140,14 @@ final class NotchViewModel: ObservableObject {
     }
 
     var currentShapeSize: CGSize {
+        if state != .open, let a = alert { return a.size(notch: notchSize, replying: alertReplying) }
         switch state {
-        case .closed: return CGSize(width: notchSize.width + closedExtraWidth, height: notchSize.height)
+        case .closed: return CGSize(width: notchSize.width + wingsWidth, height: notchSize.height)
         case .peek:
-            if agentRunning && mediaVisible && !agentToast {          // bloquinhos de escolha
+            if chooserVisible {          // bloquinhos de escolha
                 return CGSize(width: max(notchSize.width + closedExtraWidth + 30, 330), height: notchSize.height + 54)
             }
-            return CGSize(width: notchSize.width + NotchMetrics.peekGrow.width + closedExtraWidth,
+            return CGSize(width: notchSize.width + NotchMetrics.peekGrow.width + wingsWidth,
                           height: notchSize.height + NotchMetrics.peekGrow.height)
         case .open:
             switch tab {
@@ -136,9 +159,10 @@ final class NotchViewModel: ObservableObject {
     }
 
     var currentRadii: (CGFloat, CGFloat) {
+        if state != .open, let a = alert { return a.radii }
         switch state {
         case .closed: return (0, 10)
-        case .peek:   return agentRunning && mediaVisible && !agentToast ? (10, 24) : (4, 13)
+        case .peek:   return chooserVisible ? (10, 24) : (4, 13)
         case .open:
             let r = CGFloat(Prefs.shared.roundness)
             let base: (CGFloat, CGFloat) = tab == .onboarding ? (120, 130) : (tab == .drop ? (48, 60) : (70, 80))

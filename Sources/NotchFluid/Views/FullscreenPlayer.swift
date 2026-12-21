@@ -1,0 +1,395 @@
+import SwiftUI
+import AppKit
+import CoreImage
+
+/// Player em tela cheia: só abre quando a pessoa pede (capa no módulo Mídia, Recanto ou ⌥⌘P). Esc fecha.
+final class FullscreenPlayer {
+    static let shared = FullscreenPlayer()
+    private var window: NSWindow?
+    private var previous: NSRunningApplication?
+    var isShown: Bool { window != nil }
+
+    func toggle() { isShown ? hide() : show() }
+
+    func show() {
+        guard window == nil else { return }
+        previous = NSWorkspace.shared.frontmostApplication
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NotchGeometry.current().screen
+        let w = FullscreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.backgroundColor = .black
+        w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)     // cobre a barra de menus; o notch segue por cima
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        w.animationBehavior = .none
+        w.contentView = NSHostingView(rootView: FullscreenPlayerView())
+        w.setFrame(screen.frame, display: true)
+        w.alphaValue = 0
+        window = w
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.35; w.animator().alphaValue = 1 }
+    }
+
+    func hide() {
+        guard let w = window else { return }
+        window = nil
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; w.animator().alphaValue = 0 }) {
+            w.orderOut(nil); w.contentView = nil
+        }
+        previous?.activate(); previous = nil
+    }
+}
+
+private final class FullscreenWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
+    override func cancelOperation(_ sender: Any?) { FullscreenPlayer.shared.hide() }
+    override func keyDown(with e: NSEvent) {
+        let p = NowPlayingService.shared
+        switch e.keyCode {
+        case 53: FullscreenPlayer.shared.hide()
+        case 49: p.send("toggle")
+        case 123: p.send("previous")
+        case 124: p.send("next")
+        case 126: AudioOutput.shared.setVolume(AudioOutput.shared.volume + 1 / 16)
+        case 125: AudioOutput.shared.setVolume(AudioOutput.shared.volume - 1 / 16)
+        default: super.keyDown(with: e)
+        }
+    }
+}
+
+/// Fundo desfocado: calculado uma vez por capa, em miniatura e fora da main (nada de blur ao vivo).
+private final class Backdrop: ObservableObject {
+    @Published var image: NSImage?
+    private var token = 0
+    func update(_ art: NSImage?) {
+        token += 1; let t = token
+        guard let art, let tiff = art.tiffRepresentation else { withAnimation(.easeInOut(duration: 0.6)) { image = nil }; return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let ci = CIImage(data: tiff) else { return }
+            let s = 160 / max(ci.extent.width, 1)
+            let small = ci.transformed(by: .init(scaleX: s, y: s))
+            let out = small.clampedToExtent().applyingGaussianBlur(sigma: 16)
+                .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35, kCIInputBrightnessKey: -0.05])
+                .cropped(to: small.extent)
+            guard let cg = CIContext().createCGImage(out, from: small.extent) else { return }
+            let img = NSImage(cgImage: cg, size: small.extent.size)
+            DispatchQueue.main.async { guard t == self.token else { return }; withAnimation(.easeInOut(duration: 0.8)) { self.image = img } }
+        }
+    }
+}
+
+struct FullscreenPlayerView: View {
+    enum Side: String, CaseIterable { case lyrics, queue, output, artist
+        var icon: String { switch self { case .lyrics: "quote.bubble"; case .queue: "list.bullet"; case .output: "airplay.audio"; case .artist: "music.microphone" } }
+        var title: String { switch self { case .lyrics: "Letra"; case .queue: "A seguir"; case .output: "Saída de som"; case .artist: "Artista" } }
+    }
+    @ObservedObject private var p = NowPlayingService.shared
+    @ObservedObject private var out = AudioOutput.shared
+    @StateObject private var backdrop = Backdrop()
+    @AppStorage("fullscreenSide") private var sideID = "lyrics"
+    @Namespace private var ns
+    private var side: Side? { Side(rawValue: sideID) }
+
+    var body: some View {
+        GeometryReader { g in
+            let art = min(g.size.height, g.size.width * 0.66)
+            ZStack(alignment: .topLeading) {
+                background(g.size, art: g.size.height)
+                controls.frame(width: min(560, art * 0.62))
+                    .padding(.leading, g.size.width * 0.105).padding(.bottom, g.size.height * 0.1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                clock.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 58).padding(.top, 46)
+                if let side {
+                    sidePanel(side)
+                        .frame(width: min(430, g.size.width * 0.3))
+                        .frame(maxHeight: .infinity)
+                        .padding(.top, 92).padding(.bottom, 118).padding(.trailing, 58)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .transition(.opacity.combined(with: .offset(x: 24)))
+                }
+                HStack {
+                    round("arrow.down.right.and.arrow.up.left", "Sair da tela cheia (Esc)") { FullscreenPlayer.shared.hide() }
+                    Spacer()
+                    tabs
+                }
+                .padding(.horizontal, 58).padding(.bottom, 44)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear { backdrop.update(p.artwork) }
+        .onReceive(p.$artwork) { backdrop.update($0) }
+    }
+
+    private func background(_ size: CGSize, art h: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Color.black
+            if let b = backdrop.image {
+                Image(nsImage: b).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: size.width, height: size.height).clipped().opacity(0.75).transition(.opacity)
+            } else {
+                LinearGradient(colors: [p.artworkColor.opacity(0.35), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            if let a = p.artwork {
+                Image(nsImage: a).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: h * 1.02, height: h).clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
+                                                 .init(color: .black.opacity(0.45), location: 0.8), .init(color: .clear, location: 1)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .id(ObjectIdentifier(a)).transition(.opacity)
+            }
+            // legibilidade: base e direita mais escuras
+            LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.25),
+                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.72), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.42)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .trailing)
+        }
+        .animation(.easeInOut(duration: 0.6), value: p.artwork)
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 4) {
+                Marquee(text: p.hasTrack ? p.title : "Nada tocando", size: 28, weight: .bold, color: .white)
+                Marquee(text: p.hasTrack ? p.artist : "Dê play em qualquer app", size: 21, weight: .regular, color: .white.withAlphaComponent(0.7))
+            }
+            SeekBar(height: 7, timesBelow: true, fontSize: 13)
+            HStack {
+                plain("shuffle", 19, 0.75, "Aleatório") { p.send("shuffle") }
+                Spacer()
+                plain("backward.fill", 34, 1, "Anterior") { p.send("previous") }
+                Spacer()
+                plain(p.isPlaying ? "pause.fill" : "play.fill", 50, 1, p.isPlaying ? "Pausar" : "Tocar") { p.send("toggle") }.frame(width: 64)
+                Spacer()
+                plain("forward.fill", 34, 1, "Próxima") { p.send("next") }
+                Spacer()
+                plain("repeat", 19, 0.75, "Repetir") { p.send("repeat") }
+            }
+            .frame(height: 60)
+            .disabled(!p.hasTrack).opacity(p.hasTrack ? 1 : 0.4)
+            HStack(spacing: 14) {
+                Image(systemName: "speaker.fill").font(.system(size: 13))
+                LevelSlider(value: out.volume) { out.setVolume($0) }.frame(height: 18)
+                Image(systemName: "speaker.wave.3.fill").font(.system(size: 13))
+            }
+            .foregroundStyle(.white.opacity(0.7))
+            .opacity(out.canSetVolume ? 1 : 0.3).disabled(!out.canSetVolume)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 10)
+    }
+
+    private var clock: some View {
+        TimelineView(.everyMinute) { c in
+            HStack(spacing: 9) {
+                Text(c.date.formatted(date: .omitted, time: .shortened)).foregroundStyle(.white)
+                Text(c.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).foregroundStyle(.white.opacity(0.65))
+            }
+            .font(.system(size: 17, weight: .semibold))
+        }
+    }
+
+    @ViewBuilder private func sidePanel(_ s: Side) -> some View {
+        switch s {
+        case .lyrics: BigLyrics()
+        case .queue: card("A seguir") { QueueList(large: true) }
+        case .output: card("Saída de som") { OutputList(large: true) }
+        case .artist: ArtistPanel()
+        }
+    }
+    private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+            c().frame(maxHeight: .infinity)
+        }
+        .padding(20).background(PanelBack())
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(Side.allCases, id: \.self) { s in
+                let on = s == side
+                Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { sideID = on ? "" : s.rawValue } } label: {
+                    Image(systemName: s.icon).font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(on ? .black : .white.opacity(0.85)).frame(width: 42, height: 42)
+                        .background { if on { Circle().fill(.white).matchedGeometryEffect(id: "tab", in: ns) } }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressScaleStyle()).help(s.title).accessibilityLabel(s.title)
+            }
+        }
+        .padding(5).background(Capsule().fill(.white.opacity(0.15))).overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
+    }
+    private func round(_ i: String, _ h: String, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) {
+            Image(systemName: i).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 52, height: 52)
+                .background(Circle().fill(.white.opacity(0.15))).overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.8)).contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle()).help(h).accessibilityLabel(h)
+    }
+    private func plain(_ i: String, _ s: CGFloat, _ o: Double, _ h: String, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: i).font(.system(size: s)).foregroundStyle(.white.opacity(o)).contentShape(Rectangle()) }
+            .buttonStyle(PressScaleStyle()).help(h).accessibilityLabel(h)
+    }
+}
+
+private struct PanelBack: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.black.opacity(0.34))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
+    }
+}
+
+struct LevelSlider: View {
+    let value: Double
+    let set: (Double) -> Void
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.25))
+                Capsule().fill(.white).frame(width: g.size.width * min(max(value, 0), 1))
+            }
+            .frame(height: 5).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { set(min(max($0.location.x / g.size.width, 0), 1)) })
+        }
+        .accessibilityElement().accessibilityLabel("Volume").accessibilityValue("\(Int(value * 100))%")
+        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 0.0625 : -0.0625)) }
+    }
+}
+
+/// Letra grande: a linha atual fica no terço de cima; clicar numa linha leva a música até ela.
+private struct BigLyrics: View {
+    @ObservedObject private var lyrics = LyricsService.shared
+    @ObservedObject private var p = NowPlayingService.shared
+    @ObservedObject private var prefs = Prefs.shared
+    var body: some View {
+        if !lyrics.available {
+            PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? "A busca de letras está desligada em Ajustes › Privacidade." : (lyrics.loading ? "Procurando a letra…" : "Sem letra para esta música."), size: 16)
+        } else if lyrics.synced {
+            TimelineView(.periodic(from: .now, by: p.isPlaying ? 0.2 : 3600)) { c in
+                Lines(lines: lyrics.lines, current: lyrics.index(at: p.position(at: c.date) + 0.15) ?? -1).equatable()
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { _, l in
+                        Text(l.text.isEmpty ? " " : l.text).font(.system(size: 21, weight: .semibold)).foregroundStyle(.white.opacity(0.88))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 30)
+            }
+            .scrollIndicators(.never).mask(Self.fade)
+        }
+    }
+    static let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                                             .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+    private struct Lines: View, Equatable {
+        let lines: [LyricLine]; let current: Int
+        static func == (a: Self, b: Self) -> Bool { a.current == b.current && a.lines == b.lines }
+        var body: some View {
+            ScrollViewReader { r in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                            Text(l.text.isEmpty ? "♪" : l.text).font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(.white.opacity(i == current ? 1 : (i < current ? 0.28 : 0.42)))
+                                .scaleEffect(i == current ? 1 : 0.94, anchor: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).id(i)
+                                .onTapGesture { if let t = l.time { NowPlayingService.shared.seek(to: t) } }
+                        }
+                    }
+                    .padding(.vertical, 220)
+                }
+                .scrollIndicators(.never).mask(BigLyrics.fade)
+                .onAppear { r.scrollTo(max(current, 0), anchor: UnitPoint(x: 0, y: 0.35)) }
+                .onChange(of: current) { _, c in
+                    withAnimation(.spring(response: 0.6, dampingFraction: 0.88)) { r.scrollTo(max(c, 0), anchor: UnitPoint(x: 0, y: 0.35)) }
+                }
+                .animation(.easeOut(duration: 0.3), value: current)
+            }
+        }
+    }
+}
+
+private struct ArtistPanel: View {
+    @ObservedObject private var s = ArtistService.shared
+    @ObservedObject private var p = NowPlayingService.shared
+    @ObservedObject private var prefs = Prefs.shared
+    var body: some View {
+        Group {
+            if !prefs.onlineArtist {
+                VStack(spacing: 14) {
+                    Image(systemName: "music.microphone").font(.system(size: 34)).foregroundStyle(.white.opacity(0.6))
+                    Text("Sobre o artista").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                    Text("Para mostrar músicas e álbuns, o NotchFluid pergunta à busca pública do iTunes. Só o nome do artista é enviado.")
+                        .font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
+                    GlassCapsuleButton(tint: .white.opacity(0.25)) { prefs.onlineArtist = true; s.load(p.artist) } label: {
+                        Text("Ativar").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 24).padding(.vertical, 9)
+                    }
+                }
+                .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if s.loading { ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if s.songs.isEmpty { PanelEmpty(icon: "music.microphone", text: "Nada encontrado sobre \(p.artist.isEmpty ? "este artista" : p.artist).", size: 15) }
+            else { list }
+        }
+        .background(PanelBack())
+        .onAppear { s.load(p.artist) }
+        .onChange(of: p.artist) { _, a in s.load(a) }
+    }
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 3) {
+                    Text(s.name).font(.system(size: 26, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    Text(s.genre).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                Text("Mais ouvidas").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                ForEach(s.songs) { i in
+                    Button { open(i) } label: {
+                        HStack(spacing: 12) {
+                            art(i, 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(i.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                Text(i.detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 0)
+                            if i.title.localizedCaseInsensitiveCompare(p.title) == .orderedSame { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.white) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("Abrir no Apple Music")
+                }
+                if !s.albums.isEmpty {
+                    Text("Álbuns").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(.top, 4)
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(s.albums) { a in
+                                Button { open(a) } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        art(a, 112)
+                                        Text(a.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                                        Text(a.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                                    }
+                                    .frame(width: 112, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                }
+            }
+            .padding(20)
+        }
+        .scrollIndicators(.never)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+    }
+    private func art(_ i: ArtistSong, _ s: CGFloat) -> some View {
+        AsyncImage(url: i.art) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.1) }
+            .frame(width: s, height: s).clipShape(RoundedRectangle(cornerRadius: s * 0.16, style: .continuous))
+    }
+    private func open(_ i: ArtistSong) { if let l = i.link { FullscreenPlayer.shared.hide(); NSWorkspace.shared.open(l) } }
+}

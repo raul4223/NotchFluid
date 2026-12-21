@@ -8,7 +8,7 @@ final class CalendarService: ObservableObject {
     @Published private(set) var minutesUntil: Int?       // preenchido só quando faltam <= 10 min
     @Published private(set) var authorized = false
 
-    private let store = EKEventStore()
+    let store = EKEventStore()
     private var timer: Timer?
     private var requested = false
 
@@ -22,13 +22,13 @@ final class CalendarService: ObservableObject {
     }
 
     /// Pede acesso na primeira vez em que o widget aparece.
-    func requestIfNeeded() {
-        guard !requested else { return }
+    func requestIfNeeded(force: Bool = false) {
+        guard !requested || force else { return }
         requested = true
         if EKEventStore.authorizationStatus(for: .event) == .fullAccess { authorized = true; refresh(); return }
         guard EKEventStore.authorizationStatus(for: .event) == .notDetermined else { return }
         store.requestFullAccessToEvents { [weak self] ok, _ in
-            DispatchQueue.main.async { self?.authorized = ok; self?.refresh() }
+            DispatchQueue.main.async { self?.authorized = ok; self?.refresh(); CalendarModel.shared.load() }
         }
     }
 
@@ -37,11 +37,11 @@ final class CalendarService: ObservableObject {
             authorized = false; nextTitle = nil; nextStart = nil; minutesUntil = nil; return
         }
         authorized = true
-        let now = Date()
+        let now = Date(), hidden = Set(Prefs.shared.calHidden)
         let end = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
         let pred = store.predicateForEvents(withStart: now, end: end, calendars: nil)
         let next = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.startDate > now }
+            .filter { !$0.isAllDay && $0.startDate > now && !hidden.contains($0.calendar.calendarIdentifier) }
             .sorted { $0.startDate < $1.startDate }
             .first
         nextTitle = next?.title
@@ -50,17 +50,6 @@ final class CalendarService: ObservableObject {
             let mins = Int(ceil(s.timeIntervalSinceNow / 60))
             minutesUntil = mins <= 10 ? max(mins, 1) : nil
         } else { minutesUntil = nil }
-    }
-
-    /// Eventos de agora até o fim do dia (para o módulo Calendário).
-    func todayEvents() -> [EKEvent] {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
-        let now = Date()
-        let start = Calendar.current.startOfDay(for: now)
-        let pred = store.predicateForEvents(withStart: start, end: start.addingTimeInterval(86_400), calendars: nil)
-        return store.events(matching: pred)
-            .filter { $0.isAllDay || $0.endDate > now }
-            .sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
     }
 
     var nextLine: String? {

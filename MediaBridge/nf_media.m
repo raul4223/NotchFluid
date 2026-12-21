@@ -6,9 +6,12 @@
 //
 // Funções exportadas (assinatura de XSUB do perl; os argumentos são ignorados):
 //   nf_stream  → loop infinito; imprime uma linha JSON no stdout sempre que algo muda (checa a cada 1 s)
-//   nf_send    → envia o comando em $NF_CMD (toggle | play | pause | next | previous) e sai
+//   nf_send    → envia o comando em $NF_CMD (toggle | play | pause | next | previous | shuffle | repeat |
+//                seek:<segundos> | skip:<n faixas>) e sai
+//   nf_queue   → imprime a fila do player (atual + próximas) como um array JSON e sai
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
+#import <objc/message.h>
 #include <libproc.h>
 
 typedef void (*GetInfoFn)(dispatch_queue_t, void (^)(NSDictionary *));
@@ -63,7 +66,7 @@ void nf_stream(void *a, void *b) {
             o[@"elapsed"]  = d[@"kMRMediaRemoteNowPlayingInfoElapsedTime"] ?: @0;
             o[@"rate"]     = d[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] ?: @(playing ? 1 : 0);
             NSDate *ts = d[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
-            o[@"ts"]       = @(ts ? ts.timeIntervalSince1970 : [NSDate date].timeIntervalSince1970);
+            o[@"ts"]       = @(ts ? ts.timeIntervalSince1970 : 0);   // sem mídia: valor fixo (com a hora atual, saía uma linha nova por segundo)
 
             NSData *art = d[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
             NSUInteger h = art ? art.hash ^ art.length : 0;
@@ -95,11 +98,64 @@ void nf_send(void *a, void *b) {
     const char *c = getenv("NF_CMD");
     if (!send || !c) return;
     // kMRPlay=0, kMRPause=1, kMRTogglePlayPause=2, kMRNextTrack=4, kMRPreviousTrack=5
+    if (!strncmp(c, "seek:", 5)) {
+        void (*seek)(double) = dlsym(mr(), "MRMediaRemoteSetElapsedTime");
+        if (seek) seek(atof(c + 5));
+        [NSThread sleepForTimeInterval:0.15];
+        return;
+    }
+    if (!strncmp(c, "skip:", 5)) {
+        int n = MIN(MAX(atoi(c + 5), 0), 30);
+        for (int i = 0; i < n; i++) { send(4, nil); [NSThread sleepForTimeInterval:0.18]; }
+        return;
+    }
     int cmd = 2;
     if (!strcmp(c, "play")) cmd = 0;
     else if (!strcmp(c, "pause")) cmd = 1;
     else if (!strcmp(c, "next")) cmd = 4;
     else if (!strcmp(c, "previous")) cmd = 5;
+    else if (!strcmp(c, "shuffle")) cmd = 6;
+    else if (!strcmp(c, "repeat")) cmd = 7;
     send(cmd, nil);
     [NSThread sleepForTimeInterval:0.15];
+}
+
+static id val(id o, NSString *k) { @try { return [o valueForKey:k]; } @catch (NSException *e) { return nil; } }
+
+void nf_queue(void *a, void *b) {
+    @autoreleasepool {
+        mr();
+        NSMutableArray *out = [NSMutableArray array];
+        Class R = NSClassFromString(@"MRPlaybackQueueRequest"), D = NSClassFromString(@"MRDestination");
+        SEL mk = NSSelectorFromString(@"defaultPlaybackQueueRequestWithRange:"), local = NSSelectorFromString(@"localDestination");
+        SEL perform = NSSelectorFromString(@"performRequestForDestination:completion:");
+        if ([R respondsToSelector:mk] && [R instancesRespondToSelector:perform] && [D respondsToSelector:local]) {
+            id req = ((id (*)(id, SEL, NSRange))objc_msgSend)(R, mk, NSMakeRange(0, 21));
+            @try {
+                [req setValue:@YES forKey:@"includeMetadata"];
+                [req setValue:@96 forKey:@"artworkWidth"]; [req setValue:@96 forKey:@"artworkHeight"];
+            } @catch (NSException *e) {}
+            id dest = ((id (*)(id, SEL))objc_msgSend)(D, local);
+            dispatch_semaphore_t s = dispatch_semaphore_create(0);
+            void (^cb)(id, id) = ^(id q, id err) {
+                NSInteger loc = [val(q, @"range") rangeValue].location, i = 0;
+                if (loc == NSNotFound) loc = 0;
+                for (id it in (NSArray *)val(q, @"contentItems")) {
+                    id m = val(it, @"metadata");
+                    NSData *art = val(val(it, @"artwork"), @"imageData");
+                    [out addObject:@{ @"offset": @(loc + i), @"id": [val(it, @"identifier") description] ?: @"",
+                                      @"title": [val(m, @"title") description] ?: @"",
+                                      @"artist": [val(m, @"trackArtistName") description] ?: @"",
+                                      @"artwork": [art isKindOfClass:NSData.class] ? [art base64EncodedStringWithOptions:0] : @"" }];
+                    i++;
+                }
+                dispatch_semaphore_signal(s);
+            };
+            ((void (*)(id, SEL, id, id))objc_msgSend)(req, perform, dest, cb);
+            if (dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC)) != 0) out = [NSMutableArray array];
+        }
+        NSData *j = [NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
+        printf("%s\n", [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding].UTF8String);
+        fflush(stdout);
+    }
 }

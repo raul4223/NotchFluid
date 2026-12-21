@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import EventKit
 
 /// Escolhe a view do módulo atual.
 struct ModuleView: View {
@@ -20,7 +19,7 @@ struct ModuleView: View {
     }
 }
 
-private struct ModuleTitle: View {
+struct ModuleTitle: View {
     let module: NotchModule
     var trailing: AnyView? = nil
     var body: some View {
@@ -34,76 +33,7 @@ private struct ModuleTitle: View {
     }
 }
 
-// MARK: - Mídia
-
-struct MediaModule: View {
-    @ObservedObject var p = NowPlayingService.shared
-    @ObservedObject var lyrics = LyricsService.shared
-    @LState private var showLyrics = UserDefaults.standard.bool(forKey: "showLyrics")
-
-    private var lyricsOn: Bool { showLyrics && lyrics.available }
-
-    var body: some View {
-        HStack(spacing: 18) {
-            if !lyricsOn { Spacer(minLength: 0) }          // sem letra: player centralizado
-            artwork(size: lyricsOn ? 120 : 150)
-            info.frame(width: lyricsOn ? 210 : 300, alignment: .leading)
-            if lyricsOn {
-                LyricsPanel()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
-            } else {
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(16)
-        .widgetCard(glow: true)
-        .animation(Anim.tab, value: lyricsOn)
-    }
-
-    func artwork(size: CGFloat) -> some View {
-        Group {
-            if let art = p.artwork { Image(nsImage: art).resizable().scaledToFill() }
-            else if let ic = p.sourceIcon { Image(nsImage: ic).resizable().scaledToFit().padding(20) }
-            else { Image(systemName: "music.note").font(.system(size: 40)).foregroundStyle(.white.opacity(0.5)) }
-        }
-        .frame(width: p.isVideo ? size * 1.5 : size, height: size)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: p.artworkColor.opacity(0.45), radius: 18)
-    }
-
-    var info: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Marquee(text: p.hasTrack ? p.title : "Nada tocando", size: 17, weight: .bold, color: .white)
-            Marquee(text: p.artist, size: 13, weight: .regular, color: .white.withAlphaComponent(0.6))
-            if let ic = p.sourceIcon {
-                HStack(spacing: 5) {
-                    Image(nsImage: ic).resizable().frame(width: 14, height: 14)
-                    Text(p.isVideo ? "Vídeo" : "Música").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
-                }
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 12) {
-                GlassCircleButton(systemName: "backward.fill", size: 36) { p.send("previous") }
-                GlassCircleButton(systemName: p.isPlaying ? "pause.fill" : "play.fill", size: 46,
-                                  tint: p.artworkColor.opacity(0.6)) { p.send("toggle") }
-                GlassCircleButton(systemName: "forward.fill", size: 36) { p.send("next") }
-                if lyrics.available {
-                    // botão Letra: só aparece quando a música tem letra
-                    GlassCircleButton(systemName: "quote.bubble.fill", size: 36,
-                                      tint: showLyrics ? Color.nfBlue.opacity(0.7) : nil) {
-                        showLyrics.toggle()
-                        UserDefaults.standard.set(showLyrics, forKey: "showLyrics")
-                    }
-                    .help(showLyrics ? "Esconder letra" : "Mostrar letra")
-                    .transition(.scale.combined(with: .opacity))
-                }
-            }
-        }
-        .frame(height: 150)
-    }
-}
+// MARK: - Letra (o módulo Mídia fica em Views/MusicViews.swift)
 
 /// Letra: sincronizada (linha atual em destaque, rola sozinha) ou simples (rolável).
 struct LyricsPanel: View {
@@ -179,8 +109,8 @@ struct SystemModule: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard()
         }
-        .onAppear { s.start() }
-        .onDisappear { s.stop() }
+        .onAppear { s.acquire() }
+        .onDisappear { s.release() }
     }
 
     func gauge(_ label: String, _ v: Double, _ text: String, _ c: Color) -> some View {
@@ -203,64 +133,6 @@ struct SystemModule: View {
     func uptime(_ t: TimeInterval) -> String {
         let d = Int(t) / 86_400, h = (Int(t) % 86_400) / 3600, m = (Int(t) % 3600) / 60
         return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
-    }
-}
-
-// MARK: - Calendário
-
-struct CalendarModule: View {
-    @ObservedObject var cal = CalendarService.shared
-    @LState private var events: [EKEvent] = []
-
-    var body: some View {
-        HStack(spacing: 14) {
-            VStack(spacing: 2) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide)).capitalized)
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(NotchModule.calendar.color)
-                Text(Date.now.formatted(.dateTime.day()))
-                    .font(.system(size: 54, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                Text(Date.now.formatted(.dateTime.month(.wide).year()))
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
-            }
-            .frame(width: 170).frame(maxHeight: .infinity).widgetCard(glow: true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                ModuleTitle(module: .calendar)
-                if !cal.authorized {
-                    Spacer()
-                    Text("Permita o acesso ao Calendário em Ajustes do Sistema › Privacidade.")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                    Spacer()
-                } else if events.isEmpty {
-                    Spacer()
-                    Text("Nenhum evento no resto do dia 🎉").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
-                        .frame(maxWidth: .infinity)
-                    Spacer()
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(events, id: \.eventIdentifier) { e in
-                                HStack(spacing: 8) {
-                                    Capsule().fill(Color(cgColor: e.calendar.cgColor)).frame(width: 4, height: 26)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(e.title ?? "Sem título").font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.white).lineLimit(1)
-                                        Text(e.isAllDay ? "Dia inteiro" :
-                                                "\(e.startDate.formatted(date: .omitted, time: .shortened)) – \(e.endDate.formatted(date: .omitted, time: .shortened))")
-                                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
-                                    }
-                                    Spacer()
-                                }
-                            }
-                        }
-                    }
-                    .scrollIndicators(.never)
-                }
-            }
-            .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard()
-        }
-        .onAppear { cal.requestIfNeeded(); events = cal.todayEvents() }
-        .onChange(of: cal.authorized) { _, _ in events = cal.todayEvents() }
     }
 }
 
@@ -352,34 +224,8 @@ struct DownloadsModule: View {
             }
         }
         .padding(12).widgetCard(glow: true)
-        .onAppear { store.start() }
-        .onDisappear { store.stop() }
-    }
-}
-
-/// Ícone de arquivo: arrastar para fora, duplo clique abre, menu de contexto.
-struct FileTile: View {
-    let url: URL
-    @LState private var hovering = false
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 54, height: 54)
-            Text(url.lastPathComponent).font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
-                .lineLimit(2).multilineTextAlignment(.center).frame(width: 78)
-        }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(hovering ? 0.08 : 0)))
-        .scaleEffect(hovering ? 1.05 : 1)
-        .animation(Anim.peek, value: hovering)
-        .onHover { hovering = $0 }
-        .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
-        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
-        .contextMenu {
-            Button("Abrir") { NSWorkspace.shared.open(url) }
-            Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button("Enviar por AirDrop") { airDrop([url]) }
-        }
-        .help(url.lastPathComponent)
+        .onAppear { store.acquire() }
+        .onDisappear { store.release() }
     }
 }
 
@@ -387,63 +233,31 @@ struct FileTile: View {
 
 struct AgentsModule: View {
     @ObservedObject var agents = AgentMonitor.shared
-    @ObservedObject var log = NotificationLog.shared
+    @ObservedObject var prefs = Prefs.shared
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 ModuleTitle(module: .agents)
-                if agents.running.isEmpty {
-                    Spacer()
-                    Text("Nenhum agente trabalhando agora").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
-                        .frame(maxWidth: .infinity)
-                    Spacer()
-                } else {
-                    ForEach(agents.running) { s in
-                        HStack(spacing: 10) {
-                            AgentLogo(kind: s.kind, size: 22)
-                            Text(s.kind.displayName).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                            Spacer()
-                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                                Text(clock(ctx.date.timeIntervalSince(s.startedAt)))
-                                    .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
-                                    .foregroundStyle(s.kind.color)
-                            }
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(s.kind.color.opacity(0.12)))
-                    }
-                    Spacer(minLength: 0)
-                }
+                if agents.running.isEmpty { empty("Nenhum agente trabalhando agora") }
+                else { ScrollView { VStack(spacing: 6) { ForEach(agents.running) { AgentRow(session: $0) } } }.scrollIndicators(.never) }
+                Spacer(minLength: 0)
             }
             .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard(glow: true)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Terminaram").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-                let done = log.items.filter { $0.icon.hasPrefix("agent:") }.prefix(5)
-                if done.isEmpty {
-                    Spacer()
-                    Text("—").foregroundStyle(.white.opacity(0.3)).frame(maxWidth: .infinity)
-                    Spacer()
-                } else {
-                    ForEach(Array(done)) { n in
-                        HStack(spacing: 8) {
-                            if let k = AgentKind(rawValue: String(n.icon.dropFirst(6))) { AgentLogo(kind: k, size: 16) }
-                            Text(n.subtitle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                            Spacer()
-                            Text(n.date.formatted(date: .omitted, time: .shortened))
-                                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.4))
-                        }
-                    }
-                    Spacer(minLength: 0)
+                if agents.recent.isEmpty { empty("Quando um agente terminar, responda a ele por aqui") }
+                else { ScrollView { VStack(spacing: 5) { ForEach(agents.recent, id: \.session?.id) { f in if let s = f.session { AgentRow(session: s, finish: f) } } } }.scrollIndicators(.never) }
+                Spacer(minLength: 0)
+                if !prefs.agentReply {
+                    Button { SettingsWindow.shared.show(.agents) } label: { Label("Ativar respostas pelo notch", systemImage: "arrowshape.turn.up.left.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.nfBlue) }.buttonStyle(.plain)
                 }
             }
-            .padding(12).frame(width: 290).frame(maxHeight: .infinity).widgetCard()
+            .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard(glow: true)
         }
     }
-
-    func clock(_ t: TimeInterval) -> String {
-        let s = max(0, Int(t)), h = s / 3600, m = (s % 3600) / 60, sec = s % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    private func empty(_ t: String) -> some View {
+        Text(t).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

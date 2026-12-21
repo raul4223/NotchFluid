@@ -13,7 +13,8 @@ let package = Package(
                 .linkedFramework("AppKit"), .linkedFramework("SwiftUI"),
                 .linkedFramework("AVFoundation"), .linkedFramework("ServiceManagement"),
                 .linkedFramework("UserNotifications"), .linkedFramework("EventKit"),
-                .linkedFramework("Carbon"), .linkedFramework("IOKit"), .linkedFramework("QuartzCore"), .linkedFramework("CoreAudio"), .linkedFramework("Accelerate")
+                .linkedFramework("Carbon"), .linkedFramework("IOKit"), .linkedFramework("QuartzCore"), .linkedFramework("CoreAudio"), .linkedFramework("Accelerate"),
+                .linkedFramework("AudioToolbox"), .linkedFramework("Quartz"), .linkedFramework("QuickLookThumbnailing"), .linkedFramework("ApplicationServices")
             ]
         )
     ]

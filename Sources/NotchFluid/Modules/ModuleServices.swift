@@ -64,14 +64,16 @@ final class SystemStats: ObservableObject {
     private var users = 0
     private var prevTicks: (UInt32, UInt32, UInt32, UInt32)?
 
-    func start() {
+    func acquire() { users += 1; start() }
+    func release() { users = max(0, users - 1); if users == 0 { stop() } }
+    private func start() {
         guard timer == nil else { return }
         sample()
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.sample() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
-    func stop() { timer?.invalidate(); timer = nil; prevTicks = nil }
+    private func stop() { timer?.invalidate(); timer = nil; prevTicks = nil }
 
     private func sample() {
         DispatchQueue.global(qos: .utility).async {
@@ -146,20 +148,22 @@ final class DownloadsStore: ObservableObject {
     @Published private(set) var files: [URL] = []
     let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
     private var source: DispatchSourceFileSystemObject?
-    private var fd: Int32 = -1
+    private var users = 0
 
-    func start() {
+    func acquire() { users += 1; start() }
+    func release() { users = max(0, users - 1); if users == 0 { stop() } }
+    private func start() {
         refresh()
         guard source == nil else { return }
-        fd = open(folder.path, O_EVTONLY)
+        let fd = open(folder.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
         s.setEventHandler { [weak self] in self?.refresh() }
-        s.setCancelHandler { [weak self] in if let fd = self?.fd, fd >= 0 { close(fd) }; self?.fd = -1 }
+        s.setCancelHandler { close(fd) }
         s.resume()
         source = s
     }
-    func stop() { source?.cancel(); source = nil }
+    private func stop() { source?.cancel(); source = nil }
 
     func refresh() {
         let folder = self.folder
@@ -171,7 +175,7 @@ final class DownloadsStore: ObservableObject {
                 let v = try? u.resourceValues(forKeys: Set(keys))
                 return v?.addedToDirectoryDate ?? v?.contentModificationDate ?? .distantPast
             }
-            let sorted = items.map { ($0, date($0)) }.sorted { $0.1 > $1.1 }.prefix(14).map(\.0)
+            let sorted = items.map { ($0, date($0)) }.filter { !DownloadWatcher.isTemporary($0.0.lastPathComponent) }.sorted { $0.1 > $1.1 }.prefix(20).map(\.0)
             DispatchQueue.main.async { if self.files != Array(sorted) { withAnimation(Anim.tab) { self.files = Array(sorted) } } }
         }
     }

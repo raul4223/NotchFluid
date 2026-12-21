@@ -1,27 +1,66 @@
-# NotchFluid
+<p align="center"><img src="docs/icone.png" width="128" alt="Ícone do NotchFluid: uma gota azul sorrindo, escorrendo do notch"></p>
+<h1 align="center">NotchFluid</h1>
+<p align="center">O notch do seu MacBook vira uma gota de vidro líquido com música, calendário, arquivos e seus agentes de IA.<br>Tudo fica no seu Mac.</p>
+<p align="center"><a href="https://github.com/raul4223/NotchFluid/releases/latest"><b>Baixar a última versão</b></a> · macOS 26 · MacBook com notch · grátis</p>
 
-![NotchFluid abrindo no notch do MacBook com o Relógio: monta 15 min com os atalhos e inicia o timer](docs/notchfluid.gif)
+![NotchFluid aberto com música, agenda do dia e dois agentes trabalhando](docs/notchfluid.png)
 
-Um app para o notch do MacBook: o notch vira uma gota de vidro líquido que se abre com a passagem do mouse e mostra música tocando, notas, timer, espelho (câmera), bandeja de arquivos/AirDrop, calendário e o andamento de agentes de código (Claude Code, Codex, Antigravity, OpenCode).
+## Responda seus agentes direto do notch
 
-![NotchFluid aberto, nas configurações padrão](docs/notchfluid.png)
+![O Claude faz uma pergunta e as opções aparecem no notch](docs/agentes.png)
 
-## Visual
+O notch avisa quando um agente está trabalhando e quando termina. A partir daí você não precisa voltar para o app nem para o terminal:
 
-O vidro segue o Liquid Glass do macOS: transparente, com a luz se curvando na borda da gota, e a superfície ondula de leve como líquido. Em **Ajustes → Aparência** dá para mudar:
+- **Perguntas:** quando o Claude Code pede para você escolher, as opções aparecem no notch. Clique em uma ou escreva outra resposta.
+- **Responder:** passe o mouse na sessão e clique em Responder. Se o agente ainda estiver trabalhando, a mensagem fica guardada até ele terminar.
+- **Permissões (opcional):** veja o comando e escolha Permitir ou Negar.
 
-- **Vidro:** transparente ou fosco (desfoca o que está atrás e deixa o conteúdo mais legível).
-- **Fundo:** de cor sólida a totalmente transparente.
-- **Cor:** seis paletas (Oceano, Grafite, Aurora, Ametista, Rosa, Brasa) ou qualquer cor.
-- **Arredondamento** das bordas e **fluidez** do líquido.
+| | Avisa quando termina | Responder | Perguntas | Permissões |
+|---|:---:|:---:|:---:|:---:|
+| Claude Code (terminal e app) | ✓ | ✓ | ✓ | ✓ |
+| Codex | ✓ | ✓ ¹ | no app | ✓ ² |
+| Antigravity, OpenCode | ✓ | copia o texto e abre o app | no app | no app |
 
-## Relógio
+¹ Usa a fila oficial do Codex: a conversa aberta recebe na hora; se estiver fechada, recebe quando você abrir.
+² O Codex pede uma confirmação única: digite `/hooks` no terminal dele.
 
-Timer e cronômetro no estilo do app Relógio da Apple, ocupando o notch inteiro. No timer, role o trackpad ou o mouse sobre as horas, os minutos ou os segundos para ajustar aquela casa (59 s + 1 s vira 1 min); os botões ±1 min e ±1 s e os atalhos de 5, 10, 30 min e 1 h ajudam no resto. A direção da rolagem pode ser invertida em **Ajustes → Relógio**.
+Isso vem desligado. Ao ligar em **Ajustes → Agentes**, o app acrescenta uma entrada na configuração do agente e guarda uma cópia do arquivo; ao desligar, retira.
 
-As imagens acima estão nas configurações padrão.
+## O que mais ele faz
 
-Requer **macOS 26** num Mac com notch.
+- **Música:** capa, letra sincronizada, fila, escolha da saída de som e player em tela cheia. A fila depende do que o player informa ao macOS.
+- **Calendário:** agenda, semana ou mês, com lembretes e criação de eventos.
+- **Avisos:** volume, brilho, bateria do Mac e dos acessórios e downloads concluídos. Mensagens do iMessage e do WhatsApp estão em teste.
+- **Arquivos:** solte no notch para guardar ou mandar por AirDrop, com prévia, compactar e converter imagens.
+- **Tela bloqueada:** música e timers à vista.
+- **Widgets:** monte o Recanto na galeria com notas, espelho, timer, sistema, baterias e mais.
+- **Barra de menus livre:** com música ou agente ativo, passe o mouse nas laterais do notch e ele recolhe para você clicar no ícone que estava atrás.
+
+![Calendário em semana](docs/calendario.png)
+
+### Relógio
+
+Timer e cronômetro no estilo do app da Apple. Role o trackpad sobre horas, minutos ou segundos para ajustar.
+
+![Timer de 15 minutos montado com os atalhos](docs/notchfluid.gif)
+
+### Vidro
+
+Escolha entre **dinâmico**, **transparente** e **fosco**, e ajuste profundidade, suavidade, cor, arredondamento e fluidez em **Ajustes → Aparência**.
+
+## Privacidade
+
+Não há conta, servidor nosso, telemetria nem anúncios. Notas, arquivos, calendário, mensagens e o que você escreve para os agentes não passam por nós: a conversa com o agente acontece por um canal local do seu Mac.
+
+O app só usa a internet para:
+
+| O quê | O que é enviado | Dá para desligar |
+|---|---|:---:|
+| Atualizações (GitHub) | nada além do pedido da versão mais nova | ✓ |
+| Letras (LRCLIB) | título, artista, álbum e duração da música | ✓ |
+| Mais do artista (iTunes) | nome do artista | ✓ (vem desligado) |
+
+As permissões do macOS (calendário, câmera, áudio, Acessibilidade) só são pedidas quando você usa o recurso, e o código está todo aqui para conferir.
 
 ## Instalar
 
@@ -37,7 +76,7 @@ Requer **macOS 26** num Mac com notch.
 
 ## Atualizações
 
-O app verifica novas versões no GitHub a cada 6 horas e instala sozinho quando o notch está fechado. Em **Ajustes → Atualizações** dá para verificar na hora ou desligar a instalação automática.
+O app verifica novas versões no GitHub a cada 6 horas e instala sozinho quando o notch está fechado. Em **Ajustes → Geral** dá para verificar na hora ou desligar a instalação automática.
 
 A partir da versão 1.5 o app é assinado sempre com o mesmo certificado, então o macOS mantém as permissões (câmera, calendário, áudio) entre as atualizações. Ao passar para a 1.5 elas são pedidas uma última vez.
 

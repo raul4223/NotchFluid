@@ -112,6 +112,9 @@ final class NowPlayingService: ObservableObject {
         // "artwork": "" = a ponte avisou que a mídia atual não tem capa → limpar a capa antiga
         let artCleared = (o["artwork"] as? String)?.isEmpty == true
         DispatchQueue.main.async {
+            if self.title != title || self.artist != artist {
+                QueueService.shared.trackChanged(title: title, artist: artist, previous: (self.title, self.artist, self.artwork))
+            }
             if self.title != title { self.title = title }
             if self.artist != artist { self.artist = artist }
             if self.isPlaying != playing { self.isPlaying = playing }
@@ -123,6 +126,7 @@ final class NowPlayingService: ObservableObject {
             if !hasTrack || artCleared { self.artwork = nil }
             self.album = album; self.duration = duration
             self.anchorElapsed = elapsed; self.anchorDate = ts; self.rate = rate
+            NotificationCenter.default.post(name: .nfPlayback, object: nil)
             LyricsService.shared.update(title: title, artist: artist, album: album, duration: duration)
             self.updateActive()
         }
@@ -163,7 +167,28 @@ final class NowPlayingService: ObservableObject {
         return Color(red: r, green: g, blue: b)
     }
 
-    /// "toggle" | "play" | "pause" | "next" | "previous"
+    /// Vai para um ponto da música. Atualiza a posição na hora; a ponte confirma em seguida.
+    func seek(to seconds: Double) {
+        let s = duration > 0 ? min(max(seconds, 0), duration) : max(seconds, 0)
+        anchorElapsed = s; anchorDate = Date()
+        objectWillChange.send()
+        send("seek:\(s)")
+    }
+
+    /// Roda uma função da ponte que responde uma vez e devolve o que ela imprimiu (fora da main).
+    func bridge(_ fn: String) -> Data? {
+        guard let res else { return nil }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [res.appendingPathComponent("run.pl").path, res.appendingPathComponent("libnf_media.dylib").path, fn]
+        let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let d = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return d
+    }
+
+    /// "toggle" | "play" | "pause" | "next" | "previous" | "shuffle" | "repeat" | "seek:<s>" | "skip:<n>"
     func send(_ cmd: String) {
         guard let res else { return }
         queue.async {
@@ -177,3 +202,5 @@ final class NowPlayingService: ObservableObject {
         }
     }
 }
+
+extension Notification.Name { static let nfPlayback = Notification.Name("nfPlayback") }

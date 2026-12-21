@@ -9,6 +9,7 @@ final class NotchWindowController {
     private var dragChangeCount = NSPasteboard(name: .drag).changeCount
     private var closeWorkItem: DispatchWorkItem?
     private var hoverWorkItem: DispatchWorkItem?
+    private var untuck: DispatchWorkItem?
 
     private var blob: BlobView!
     private var bag = Set<AnyCancellable>()
@@ -34,7 +35,8 @@ final class NotchWindowController {
         // da Apple). Os estilos públicos .clear/.regular desfocam muito o fundo numa janela flutuante.
         let canVariant = glass.responds(to: NSSelectorFromString("set_variant:"))
         let defaultVariant = canVariant ? glass.value(forKey: "_variant") : nil
-        Prefs.shared.$frosted.sink { frosted in
+        Prefs.shared.$glassStyle.sink { style in
+            let frosted = style != .clear   // dinâmico também desfoca: texto nítido atrás atrapalha a leitura
             // fosco = vidro padrão do sistema (.regular, desfoca); senão a lente limpa
             glass.style = frosted ? .regular : .clear
             if canVariant { glass.setValue(frosted ? (defaultVariant ?? 0) : 11, forKey: "_variant") }
@@ -75,6 +77,10 @@ final class NotchWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.blob.setPalette(Prefs.shared.palette) }
             .store(in: &bag)
+        Publishers.Merge3(Prefs.shared.$glassStyle.map { _ in () }, Prefs.shared.$glassDepth.map { _ in () },
+                          Prefs.shared.$glassSoftness.map { _ in () })
+            .dropFirst(3).receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.blob.refresh() }.store(in: &bag)
         Prefs.shared.$transparency.sink { [weak self] t in
             self?.blob.setTransparency(t)
             glass.tintColor = Prefs.shared.palette.deep.withAlphaComponent(0.28 * (1 - t))
@@ -91,12 +97,16 @@ final class NotchWindowController {
         // ⌥⌘+letra: abre direto no módulo; repetir o atalho fecha
         HotKeys.shared.handler = { [weak self] m in
             guard let self else { return }
+            guard let m else { FullscreenPlayer.shared.toggle(); return }
             if self.vm.state == .open && self.vm.tab == m.tab { self.vm.hotkeyHold = false; self.vm.close(); return }
             self.vm.hotkeyHold = true
             self.vm.open(m.tab)
         }
         HotKeys.shared.register()
         SettingsWindow.shared.vm = vm
+        GalleryWindow.shared.vm = vm
+        DebugScenes.run(CommandLine.arguments)
+        if CommandLine.arguments.contains("--fake-mouse") { runFakeMouse() }
 
         // Argumento de linha de comando para verificação visual: --open home|tray|onboarding|drop
         let args = CommandLine.arguments
@@ -121,12 +131,12 @@ final class NotchWindowController {
         } else if let i = args.firstIndex(of: "--open"), i + 1 < args.count, let t = NotchTab(rawValue: args[i + 1]) {
             vm.isPinned = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.vm.open(t) }
-            if args.contains("--edit-home") {   // abre o Recanto já em edição (capturas/testes)
+            if args.contains("--edit-home") {   // abre a galeria do Recanto (capturas/testes)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     NotificationCenter.default.post(name: .nfEditHome, object: nil)
                 }
             }
-        } else if !Settings.didOnboard {
+        } else if !Settings.onboardingDone {
             vm.open(.onboarding)
         }
     }
@@ -159,13 +169,36 @@ final class NotchWindowController {
     }
 
     private func handleMouse(_ e: NSEvent) {
-        let p = NSEvent.mouseLocation
-        if e.type == .leftMouseUp { vm.isDraggingOut = false }
+        if CommandLine.arguments.contains("--fake-mouse") { return }        // teste: só o mouse simulado conta
+        handleMouse(e.type, at: NSEvent.mouseLocation)
+    }
+
+    /// `--fake-mouse`: passa pela asa, pelo notch e sai, imprimindo o que aconteceu (não move o cursor de verdade).
+    private func runFakeMouse() {
+        let f = panel.frame, top = f.maxY - 10, n = vm.notchSize.width
+        func step(_ t: Double, _ name: String, _ x: CGFloat, _ y: CGFloat) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                self.handleMouse(.mouseMoved, at: NSPoint(x: x, y: y))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    print("\(name): estado=\(self.vm.state) recolhido=\(self.vm.wingsTucked) largura=\(Int(self.vm.currentShapeSize.width)) cliquePassa=\(self.panel.ignoresMouseEvents)"); fflush(stdout)
+                }
+            }
+        }
+        step(2, "fora", f.midX - 400, top - 300)
+        step(3, "asa esquerda", f.midX - n / 2 - 30, top)
+        step(4, "ainda na asa", f.midX - n / 2 - 40, top)
+        step(5, "saiu", f.midX - 400, top - 300)
+        step(6, "asa direita", f.midX + n / 2 + 30, top)
+        step(7, "notch", f.midX, top)
+    }
+
+    private func handleMouse(_ type: NSEvent.EventType, at p: NSPoint) {
+        if type == .leftMouseUp { vm.isDraggingOut = false }
         // Arraste de ARQUIVO de verdade: o pasteboard de drag precisa ter mudado desde o último clique.
         // (Ele guarda os tipos do arraste anterior; sem isso, arrastar uma janela perto do notch abria o modo drop.)
         let dragPB = NSPasteboard(name: .drag)
-        if e.type == .leftMouseDown { dragChangeCount = dragPB.changeCount }
-        let draggingFile = e.type == .leftMouseDragged && dragPB.changeCount != dragChangeCount
+        if type == .leftMouseDown { dragChangeCount = dragPB.changeCount }
+        let draggingFile = type == .leftMouseDragged && dragPB.changeCount != dragChangeCount
             && dragPB.types?.contains(.fileURL) == true
         // ao arrastar arquivo, a área sensível é mais generosa (fácil de "acertar" o notch)
         let hot = visibleShapeRect(margin: draggingFile ? 40 : (vm.state == .closed ? 6 : 14)).contains(p)
@@ -173,13 +206,26 @@ final class NotchWindowController {
 
         switch vm.state {
         case .closed, .peek:
+            // Aviso clicável (mensagem, download): o mouse segura o aviso e os cliques vão para ele.
+            if let a = vm.alert, a.interactive, !draggingFile {
+                AlertCenter.shared.hovering = hot
+                hoverWorkItem?.cancel(); hoverWorkItem = nil
+                if hot, vm.state == .closed { vm.setPeek(true) }
+                if !hot, vm.state == .peek, !AlertCenter.shared.replying { vm.setPeek(false); blob.endHover() }
+                if hot, type == .leftMouseDown, p.y > visibleShapeRect(margin: 0).maxY - vm.notchSize.height {
+                    AlertCenter.shared.dismiss(); vm.open(nil)
+                }
+                return
+            }
+            AlertCenter.shared.hovering = false
             if hot && draggingFile { vm.open(.drop); return }           // arrastar arquivo abre Bandeja + AirDrop
+            if yieldWings(p) { return }
             if hot {
                 if vm.state == .closed { vm.setPeek(true) }
                 feedHover(p, strength: 0.6)                                   // a gota é puxada pelo cursor
                 // Clique abre NA HORA — exceto em cima dos bloquinhos agente/mídia (faixa abaixo do notch),
                 // que só escolhem o que aparece nas asas.
-                if e.type == .leftMouseDown {
+                if type == .leftMouseDown {
                     let r = visibleShapeRect(margin: 0)
                     let inChooserBand = vm.chooserVisible && p.y < r.maxY - vm.notchSize.height
                     if !inChooserBand {
@@ -209,7 +255,7 @@ final class NotchWindowController {
                 feedHover(p, strength: nearBottom ? 1 : 0.25)
             } else { blob.endHover() }
             // pré-visualização dos Ajustes: clicar fora da bolha solta e fecha o notch
-            if e.type == .leftMouseDown && !hot && vm.previewPinned {
+            if type == .leftMouseDown && !hot && vm.previewPinned {
                 vm.previewPinned = false; vm.isPinned = false; vm.close(); return
             }
             let writing = vm.notesFocused && visibleShapeRect(margin: 60).contains(p)
@@ -224,13 +270,37 @@ final class NotchWindowController {
         }
     }
 
+    /// Mouse sobre uma asa (fora do notch de verdade): recolhe as asas em vez de abrir, e os cliques passam
+    /// para o ícone da barra de menus que estava atrás. Voltam quando o mouse sai dali.
+    private func yieldWings(_ p: NSPoint) -> Bool {
+        guard Prefs.shared.wingsYield, vm.closedExtraWidth > 0 else { if vm.wingsTucked { vm.tuckWings(false) }; return false }
+        let f = panel.frame, n = vm.notchSize
+        let strip = NSRect(x: f.midX - (n.width + vm.closedExtraWidth) / 2 - 6, y: f.maxY - n.height, width: n.width + vm.closedExtraWidth + 12, height: n.height + 1)
+        let core = NSRect(x: f.midX - n.width / 2 - 2, y: f.maxY - n.height - 6, width: n.width + 4, height: n.height + 7)
+        let onWing = strip.contains(p) && !core.contains(p)
+        if onWing {
+            hoverWorkItem?.cancel(); hoverWorkItem = nil
+            untuck?.cancel(); untuck = nil
+            vm.tuckWings(true); blob.endHover()
+            updateMousePassThrough(p)
+            return true
+        }
+        if core.contains(p) { untuck?.cancel(); untuck = nil; vm.tuckWings(false); return false }
+        if vm.wingsTucked, untuck == nil {
+            let w = DispatchWorkItem { [weak self] in self?.untuck = nil; self?.vm.tuckWings(false) }
+            untuck = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: w)
+        }
+        return false
+    }
+
     /// O painel é bem maior que a bolha (900×480, transparente). Ele só pega o mouse quando o cursor
     /// está sobre a bolha; fora dela os cliques passam para as janelas de baixo (ex.: barra de título
     /// dos Ajustes, que abre logo abaixo do notch e ficava bloqueada).
     private func updateMousePassThrough(_ p: NSPoint, draggingFile: Bool = false) {
         let grab: Bool
         if vm.state == .closed { grab = false }
-        else { grab = vm.isDraggingOut || visibleShapeRect(margin: draggingFile ? 40 : 14).contains(p) }
+        else { grab = vm.isDraggingOut || AlertCenter.shared.replying || visibleShapeRect(margin: draggingFile ? 40 : 14).contains(p) }
         if panel.ignoresMouseEvents == grab { panel.ignoresMouseEvents = !grab }
     }
 

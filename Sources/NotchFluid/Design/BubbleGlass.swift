@@ -19,9 +19,23 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
     var glow = false
     @ObservedObject private var prefs = Prefs.shared
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
         // cartões acompanham o fundo: sólido (0) … quase transparente (1)
         let k = 0.3 + 0.7 * pow(1 - prefs.transparency, 1.15)
+        if prefs.glassStyle == .dynamic {
+            // Vidro dinâmico: o fundo já faz o degradê, então os cartões são só um véu claro com contorno fino.
+            content.background {
+                ZStack {
+                    // o véu escurece para baixo, onde o vidro clareia: o texto continua legível sobre janelas brancas
+                    shape.fill(LinearGradient(colors: [.black.opacity(0.14), .black.opacity(glow ? 0.56 - 0.3 * prefs.transparency : 0.2)],
+                                              startPoint: .top, endPoint: .bottom))
+                    shape.fill(.white.opacity(0.075))
+                    if let tint { shape.fill(tint) }
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+                }
+            }
+        } else {
         content
             .background {
                 ZStack {
@@ -50,6 +64,7 @@ struct BubbleGlass<S: InsettableShape>: ViewModifier {
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 }
             }
+        }
     }
 }
 

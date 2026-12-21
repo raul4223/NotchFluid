@@ -59,7 +59,7 @@ struct TimerWidget: View {
             else { TimerFace(wide: wide, header: header) }
         }
         .padding(.horizontal, wide ? 22 : 12).padding(.vertical, wide ? 14 : 10)
-        .onAppear { cal.requestIfNeeded() }
+        
     }
 
     private var header: AnyView {

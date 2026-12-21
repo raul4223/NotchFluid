@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.1</string>
+	<string>3.0</string>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>13</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -25,14 +25,18 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Controlar e ler a música do Spotify/Música.</string>
+	<string>Enviar pelo app Mensagens a resposta que você escrever no notch.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Fazer as barras do notch acompanharem o som que está tocando (só analisa o volume, nada é gravado).</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Mostrar seu próximo evento no notch.</string>
+	<string>Mostrar seus eventos no notch e criar os que você pedir. Tudo fica no seu Mac.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>O Espelho usa a câmera para mostrar seu reflexo.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Mostrar seus downloads recentes e avisar quando um termina.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Mostrar e concluir seus lembretes no calendário do notch.</string>
 </dict>
 </plist>

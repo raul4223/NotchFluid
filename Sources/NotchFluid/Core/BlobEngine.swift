@@ -146,7 +146,11 @@ final class BlobView: NSView {
         case .morph:
             if t.h > notchHeight + 40 { openRefH = t.h; closing = false }
         case .peek:
-            break
+            // Aviso (volume, download…): a bolha pequena também vira vidro, então a referência é a altura dela.
+            if t.h > notchHeight + 24 {
+                if closing, !collapseFired { collapseFired = true; onCollapsed?() }
+                openRefH = t.h; closing = false
+            }
         }
         wake()
     }
@@ -162,6 +166,9 @@ final class BlobView: NSView {
 
     /// Pulso (timer terminou etc.): uma onda de agitação percorre a superfície.
     func pulse() { energy = min(energy + 1.6, 2.5); wake() }
+
+    /// Redesenha com as preferências atuais (estilo, altura e suavidade do vidro).
+    func refresh() { render() }
 
     func setTransparency(_ t: Double) { transparency = CGFloat(t); render() }
 
@@ -322,17 +329,43 @@ final class BlobView: NSView {
             let alpha = 1 + (a - 1) * p
             return NSColor(red: c.redComponent * p, green: c.greenComponent * p, blue: c.blueComponent * p, alpha: alpha).cgColor
         }
-        // Preto só na faixa do notch (some na tela); abaixo, o vidro fica quase limpo.
-        bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
-                               mix(ink, min(1, 0.06 + 0.94 * k)),
-                               mix(navy, k), mix(navy, k)]
-        bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
-                                  NSNumber(value: Double(min(0.95, notchStop + 0.16))), 0.6, 1]
+        if Prefs.shared.glassStyle == .dynamic {
+            // Vidro dinâmico: preto puro saindo do notch que se dissolve em vidro limpo até a base.
+            // Muitas paradas numa curva suave (smootherstep), senão aparece a faixa onde o degradê começa.
+            let depth = CGFloat(Prefs.shared.glassDepth), soft = CGFloat(Prefs.shared.glassSoftness)
+            let room = 1 - notchStop
+            let end = min(1, notchStop + room * (0.45 + 0.55 * depth))
+            let start = max(notchStop * 0.8, end - room * (0.12 + 0.88 * soft))
+            let base = min(1, 0.70 * (1 - min(max(transparency, 0), 1)))      // cor que ainda sobra na base
+            var colors: [CGColor] = [NSColor.black.cgColor], locs: [NSNumber] = [0]
+            let n = 14
+            for i in 0...n {
+                let t = CGFloat(i) / CGFloat(n)
+                let e = t * t * t * (t * (t * 6 - 15) + 10)
+                let r = ink.redComponent + (navy.redComponent - ink.redComponent) * e
+                let g = ink.greenComponent + (navy.greenComponent - ink.greenComponent) * e
+                let bl = ink.blueComponent + (navy.blueComponent - ink.blueComponent) * e
+                let tintIn = min(1, e * 1.6) * p
+                colors.append(NSColor(red: r * tintIn, green: g * tintIn, blue: bl * tintIn,
+                                      alpha: 1 - (1 - base) * e * p).cgColor)
+                locs.append(NSNumber(value: Double(start + (end - start) * t)))
+            }
+            bodyGradient.colors = colors
+            bodyGradient.locations = locs
+        } else {
+            // Preto só na faixa do notch (some na tela); abaixo, o vidro fica quase limpo.
+            bodyGradient.colors = [NSColor.black.cgColor, NSColor.black.cgColor,
+                                   mix(ink, min(1, 0.06 + 0.94 * k)),
+                                   mix(navy, k), mix(navy, k)]
+            bodyGradient.locations = [0, NSNumber(value: Double(notchStop)),
+                                      NSNumber(value: Double(min(0.95, notchStop + 0.16))), 0.6, 1]
+        }
 
         lens.frame = CGRect(x: rect.midX - ew * 0.375, y: eh + 6 - 90, width: ew * 0.75, height: 180)
         lensCore.frame = CGRect(x: rect.midX - ew * 0.14, y: eh - 2 - 26, width: ew * 0.28, height: 52)
-        lens.opacity = Float(p)
-        lensCore.opacity = Float(p)
+        let lensK: CGFloat = Prefs.shared.glassStyle == .dynamic ? 0.45 : 1
+        lens.opacity = Float(p * lensK)
+        lensCore.opacity = Float(p * lensK)
 
 
         for l in [rimGlow, rimLine] { l.path = down }

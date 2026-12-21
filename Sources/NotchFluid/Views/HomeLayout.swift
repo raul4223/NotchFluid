@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Widgets que podem morar no Recanto. A ordem e a seleção ficam em `Prefs.homeWidgets`.
 enum HomeWidget: String, CaseIterable, Identifiable {
-    case notes, mirror, timer, media, agents, calendar
+    case notes, mirror, timer, media, agents, calendar, system, batteries, downloads, awake
     var id: String { rawValue }
 
     static let defaults: [HomeWidget] = [.notes, .mirror, .timer]
@@ -15,6 +15,10 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .media: "Mídia"
         case .agents: "Agentes"
         case .calendar: "Calendário"
+        case .system: "Sistema"
+        case .batteries: "Baterias"
+        case .downloads: "Downloads"
+        case .awake: "Ficar acordado"
         }
     }
     var icon: String {
@@ -25,6 +29,10 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .media: "music.note"
         case .agents: "sparkles"
         case .calendar: "calendar"
+        case .system: "gauge.with.dots.needle.50percent"
+        case .batteries: "battery.75percent"
+        case .downloads: "arrow.down.circle"
+        case .awake: "cup.and.saucer.fill"
         }
     }
     var color: Color {
@@ -35,6 +43,36 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .media: NotchModule.media.color
         case .agents: Color(red: 0.75, green: 0.6, blue: 1)
         case .calendar: NotchModule.calendar.color
+        case .system: Color(red: 0.4, green: 0.8, blue: 1)
+        case .batteries: BatteryColor.ok
+        case .downloads: Color.nfBlue
+        case .awake: ClockColors.orange
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .notes: "Anote sem sair do que está fazendo"
+        case .mirror: "Confira a câmera antes da chamada"
+        case .timer: "Timer e cronômetro"
+        case .media: "O que está tocando, em qualquer app"
+        case .agents: "Claude, Codex e outros trabalhando"
+        case .calendar: "Eventos do dia e o mês"
+        case .system: "CPU, memória, bateria e disco"
+        case .batteries: "Mac, fones, teclado e mouse"
+        case .downloads: "Os arquivos mais recentes"
+        case .awake: "Impede a tela de apagar"
+        }
+    }
+    enum Category: String, CaseIterable, Identifiable {
+        case all, productivity, media, system
+        var id: String { rawValue }
+        var title: String { switch self { case .all: "Todos"; case .productivity: "Produtividade"; case .media: "Mídia"; case .system: "Sistema" } }
+    }
+    var category: Category {
+        switch self {
+        case .notes, .timer, .calendar, .agents: .productivity
+        case .media, .mirror: .media
+        case .system, .batteries, .downloads, .awake: .system
         }
     }
     /// Largura mínima (abaixo disso o conteúdo quebra) e a preferida.
@@ -46,6 +84,10 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .media: 230
         case .agents: 190
         case .calendar: 200
+        case .system: 170
+        case .batteries: 200
+        case .downloads: 190
+        case .awake: 160
         }
     }
     var preferredWidth: CGFloat {
@@ -56,6 +98,10 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .media: 300
         case .agents: 240
         case .calendar: 260
+        case .system: 210
+        case .batteries: 240
+        case .downloads: 240
+        case .awake: 190
         }
     }
     var flexible: Bool { self != .mirror }
@@ -71,22 +117,35 @@ enum HomeLayout {
     }
     static func fits(_ ws: [HomeWidget]) -> Bool { minTotal(ws) <= available }
 
-    /// Larguras de cada widget: parte da preferida; se não couber, encolhe até a mínima;
-    /// se sobrar espaço, os flexíveis crescem proporcionalmente.
-    static func widths(_ ws: [HomeWidget], in avail: CGFloat) -> [CGFloat] {
+    /// Larguras de cada widget: parte da escolhida na galeria (ou da preferida); se não couber, encolhe até a
+    /// mínima; se sobrar espaço, crescem só os que a pessoa não redimensionou.
+    static func widths(_ ws: [HomeWidget], in avail: CGFloat, custom: [String: Double] = Prefs.shared.homeWidths) -> [CGFloat] {
         guard !ws.isEmpty else { return [] }
         let room = avail - spacing * CGFloat(ws.count - 1)
-        let pref = ws.reduce(0) { $0 + $1.preferredWidth }
+        let prefs = ws.map { w in max(w.minWidth, custom[w.rawValue].map { CGFloat($0) } ?? w.preferredWidth) }
+        let pref = prefs.reduce(0, +)
         let mins = ws.reduce(0) { $0 + $1.minWidth }
         if pref > room {
             let k = max(0, min(1, (room - mins) / max(pref - mins, 1)))
-            return ws.map { $0.minWidth + ($0.preferredWidth - $0.minWidth) * k }
+            return zip(ws, prefs).map { $0.minWidth + ($1 - $0.minWidth) * k }
         }
-        let flexPref = ws.filter(\.flexible).reduce(0) { $0 + $1.preferredWidth }
+        func grows(_ w: HomeWidget) -> Bool { w.flexible && custom[w.rawValue] == nil }
+        let flexPref = ws.filter(grows).reduce(0) { $0 + $1.preferredWidth }
         let extra = room - pref
-        return ws.map { w in
-            guard w.flexible, flexPref > 0 else { return w.preferredWidth }
-            return w.preferredWidth + extra * w.preferredWidth / flexPref
+        return zip(ws, prefs).map { w, p in grows(w) && flexPref > 0 ? p + extra * w.preferredWidth / flexPref : p }
+    }
+
+    /// Arrastar a borda direita do widget `i`: usa o espaço livre e depois empurra os vizinhos até o mínimo deles.
+    static func resize(_ ws: [HomeWidget], _ start: [CGFloat], index i: Int, by d: CGFloat, in avail: CGFloat) -> [CGFloat] {
+        var out = start
+        let room = avail - spacing * CGFloat(ws.count - 1)
+        out[i] = max(ws[i].minWidth, start[i] + d)
+        var over = out.reduce(0, +) - room
+        for j in Array((i + 1)..<ws.count) + Array((0..<i).reversed()) where over > 0 {
+            let give = min(over, out[j] - ws[j].minWidth)
+            out[j] -= give; over -= give
         }
+        if over > 0 { out[i] -= over }
+        return out
     }
 }

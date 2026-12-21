@@ -7,12 +7,15 @@ struct AgentSession: Identifiable, Equatable {
     let id: String            // "claude:<arquivo>" etc.
     let kind: AgentKind
     var startedAt: Date
+    var project = ""          // pasta em que o agente trabalha
 }
 
 struct AgentFinish: Equatable {
     let id = UUID()
     let kind: AgentKind
     let duration: TimeInterval
+    var session: AgentSession? = nil
+    var date = Date()
 }
 
 /// Observação de um detector num ciclo.
@@ -24,6 +27,7 @@ private struct Obs {
     var startedAt: Date?      // início do turno, se conhecido
     var activity: Date        // última escrita no arquivo (para o timeout de segurança)
     var endedAt: Date? = nil
+    var project = ""
 }
 
 /// Detecta agentes de IA trabalhando (Claude Code, Codex, OpenCode, Antigravity) apenas LENDO os
@@ -33,6 +37,8 @@ final class AgentMonitor: ObservableObject {
 
     @Published private(set) var running: [AgentSession] = []          // ordenado por startedAt
     @Published private(set) var finished: AgentFinish?                // dispara o toast; zera após 4 s
+
+    @Published private(set) var recent: [AgentFinish] = []            // terminaram há pouco (uma por sessão)
 
     private let queue = DispatchQueue(label: "notchfluid.agents", qos: .utility)
     private var source: DispatchSourceTimer?
@@ -67,10 +73,11 @@ final class AgentMonitor: ObservableObject {
         guard let kind = kinds.first else { return }
         fake = true
         DispatchQueue.main.async {
-            self.running = kinds.map { AgentSession(id: "fake:\($0.rawValue)", kind: $0, startedAt: Date().addingTimeInterval(-75)) }
+            self.running = kinds.map { AgentSession(id: "fake:\($0.rawValue)", kind: $0, startedAt: Date().addingTimeInterval(-75), project: "meu-site") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 self.running = []
-                self.enqueue(AgentFinish(kind: kind, duration: 79))
+                let f = AgentFinish(kind: kind, duration: 79, session: AgentSession(id: "fake:\(kind.rawValue)", kind: kind, startedAt: Date(), project: "meu-site"))
+                self.enqueue(f); self.recent = [f]
             }
         }
     }
@@ -118,7 +125,7 @@ final class AgentMonitor: ObservableObject {
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var next: [String: AgentSession] = [:]
         for o in all where o.status == .running && now.timeIntervalSince(o.activity) <= 15 * 60 {
-            next[o.id] = AgentSession(id: o.id, kind: o.kind, startedAt: o.startedAt ?? prev[o.id]?.startedAt ?? now)
+            next[o.id] = AgentSession(id: o.id, kind: o.kind, startedAt: o.startedAt ?? prev[o.id]?.startedAt ?? now, project: o.project)
         }
         var finishes: [AgentFinish] = []
         for (id, s) in prev where next[id] == nil {
@@ -126,7 +133,7 @@ final class AgentMonitor: ObservableObject {
             if let o = byId[id], o.status == .finished {
                 let end = min(now, o.endedAt ?? now)
                 let dur = end.timeIntervalSince(s.startedAt)
-                if dur >= 3 { finishes.append(AgentFinish(kind: s.kind, duration: dur)) }
+                if dur >= 3 { finishes.append(AgentFinish(kind: s.kind, duration: dur, session: s, date: end)) }
             }
         }
         prev = next
@@ -134,6 +141,11 @@ final class AgentMonitor: ObservableObject {
         DispatchQueue.main.async {
             if self.running != sorted { self.running = sorted }
             finishes.forEach { self.enqueue($0) }
+            // voltou a trabalhar: sai de "Terminaram"
+            let live = Set(sorted.map(\.id))
+            let r = Array((finishes.reversed() + self.recent.filter { o in !finishes.contains { $0.session?.id == o.session?.id } })
+                .filter { !live.contains($0.session?.id ?? "") }.prefix(8))
+            if r != self.recent { withAnimation(Anim.tab) { self.recent = r } }
         }
     }
 
@@ -166,6 +178,21 @@ final class AgentMonitor: ObservableObject {
         var lines = data.split(separator: 0x0A, omittingEmptySubsequences: true).map { Data($0) }
         if offset > 0, !lines.isEmpty { lines.removeFirst() }
         return lines
+    }
+
+    /// Nome da pasta do projeto: o primeiro "cwd" gravado no arquivo da sessão (lido uma vez).
+    private var projects: [String: String] = [:]
+    private func project(_ path: String) -> String {
+        if let p = projects[path] { return p }
+        guard let h = FileHandle(forReadingAtPath: path) else { return "" }
+        defer { try? h.close() }
+        let head = (try? h.read(upToCount: 256 * 1024)) ?? Data()
+        guard let r = head.range(of: Data("\"cwd\":\"".utf8)), let e = head[r.upperBound...].firstIndex(of: 0x22) else { return "" }
+        let raw = "\"" + String(decoding: head[r.upperBound..<e], as: UTF8.self) + "\""
+        let cwd = (try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed)) as? String ?? ""
+        if projects.count > 200 { projects = [:] }
+        projects[path] = (cwd as NSString).lastPathComponent
+        return projects[path]!
     }
 
     private static let isoFrac: ISO8601DateFormatter = {
@@ -203,7 +230,7 @@ final class AgentMonitor: ObservableObject {
                 }
                 guard let e = entry else { continue }
                 out.append(Obs(id: "claude:" + (f.path as NSString).lastPathComponent, kind: .claude, status: e.status,
-                               startedAt: e.started, activity: f.mtime, endedAt: f.mtime))
+                               startedAt: e.started, activity: f.mtime, endedAt: f.mtime, project: project(f.path)))
             }
         }
         claudeCache = claudeCache.filter { seen.contains($0.key) }
@@ -288,7 +315,7 @@ final class AgentMonitor: ObservableObject {
                 }
                 guard let e = entry, let st = e.status else { continue }
                 out.append(Obs(id: "codex:" + (f.path as NSString).lastPathComponent, kind: .codex, status: st,
-                               startedAt: e.started, activity: f.mtime, endedAt: f.mtime))
+                               startedAt: e.started, activity: f.mtime, endedAt: f.mtime, project: project(f.path)))
             }
         }
         codexCache = codexCache.filter { seen.contains($0.key) }

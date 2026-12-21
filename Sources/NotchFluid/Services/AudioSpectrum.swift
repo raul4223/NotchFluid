@@ -48,6 +48,11 @@ final class AudioSpectrum {
         if users == 0 { queue.async { self.stop() } }
     }
 
+    /// A saída de som mudou: refaz o tap no dispositivo novo.
+    func restart() {
+        queue.async { guard self.procID != nil else { return }; self.stop(); self.start() }
+    }
+
     func read() -> ([Float], Bool) {
         lock.lock(); defer { lock.unlock() }
         return (levels, hasSignal && Date().timeIntervalSince(lastSignal) < 1.5)

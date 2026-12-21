@@ -22,7 +22,7 @@ final class LyricsService: ObservableObject {
         guard key != currentKey else { return }
         currentKey = key
         task?.cancel()
-        guard !title.isEmpty else { set([], false); return }
+        guard !title.isEmpty, Prefs.shared.onlineLyrics else { loading = false; set([], false); return }
         if let c = cache[key] { set(c.0, c.1); return }
         set([], false)
         loading = true
@@ -32,6 +32,13 @@ final class LyricsService: ObservableObject {
                 self?.finish(key, res ?? ([], false))
             }
         }
+    }
+
+    /// Ligou ou desligou a busca de letras nos Ajustes: esquece a atual e tenta de novo.
+    func reset() {
+        currentKey = ""
+        let p = NowPlayingService.shared
+        update(title: p.title, artist: p.artist, album: p.album, duration: p.duration)
     }
 
     private func finish(_ key: String, _ r: ([LyricLine], Bool)) {

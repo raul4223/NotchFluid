@@ -65,7 +65,9 @@ enum NotchModule: String, CaseIterable, Identifiable {
 /// Atalhos globais ⌥⌘+letra (Carbon RegisterEventHotKey — não precisa de permissão de Acessibilidade).
 final class HotKeys {
     static let shared = HotKeys()
-    var handler: ((NotchModule) -> Void)?
+    /// nil = atalho do player em tela cheia (⌥⌘P).
+    var handler: ((NotchModule?) -> Void)?
+    private static let playerID = 100
     private var refs: [EventHotKeyRef?] = []
     private var installed = false
 
@@ -79,7 +81,8 @@ final class HotKeys {
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
             let idx = Int(hk.id)
             DispatchQueue.main.async {
-                if idx < NotchModule.allCases.count { HotKeys.shared.handler?(NotchModule.allCases[idx]) }
+                if idx == HotKeys.playerID { HotKeys.shared.handler?(nil) }
+                else if idx < NotchModule.allCases.count { HotKeys.shared.handler?(NotchModule.allCases[idx]) }
             }
             return noErr
         }, 1, &spec, nil, nil)
@@ -89,6 +92,10 @@ final class HotKeys {
             RegisterEventHotKey(UInt32(m.key.code), UInt32(optionKey | cmdKey), id, GetApplicationEventTarget(), 0, &ref)
             refs.append(ref)
         }
+        var ref: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(optionKey | cmdKey),
+                            EventHotKeyID(signature: OSType(0x4E465448), id: UInt32(Self.playerID)), GetApplicationEventTarget(), 0, &ref)
+        refs.append(ref)
     }
 }
 

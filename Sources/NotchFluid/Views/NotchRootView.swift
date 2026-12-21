@@ -38,6 +38,7 @@ struct NotchRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(Anim.tab, value: vm.tab)
                 .overlay(alignment: .top) { AgentToastPill() }
+                .overlay(alignment: .top) { AlertPill() }
             }
             .padding(.top, 4).padding(.bottom, 18)
         }

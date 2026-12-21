@@ -51,25 +51,7 @@ struct TrayView: View {
     }
 
     func item(_ url: URL) -> some View {
-        VStack(spacing: 4) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 48, height: 48)
-            Text(url.lastPathComponent).font(.system(size: 10)).foregroundStyle(.white.opacity(0.85))
-                .lineLimit(1).truncationMode(.middle).frame(width: 72)
-        }
-        .frame(width: 76)
-        .contentShape(Rectangle())
-        .transition(.scale(scale: 0.5).combined(with: .opacity))
-        .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
-        .onDrag {
-            vm.isDraggingOut = true
-            return NSItemProvider(contentsOf: url) ?? NSItemProvider()
-        }
-        .contextMenu {
-            Button("Abrir") { NSWorkspace.shared.open(url) }
-            Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button("AirDrop") { airDrop([url]) }
-            Divider()
-            Button("Remover") { withAnimation(Anim.open) { store.remove(url) } }
-        }
+        FileTile(url: url, remove: { withAnimation(Anim.open) { store.remove(url) } }, onDragStart: { vm.isDraggingOut = true })
+            .transition(.scale(scale: 0.5).combined(with: .opacity))
     }
 }
