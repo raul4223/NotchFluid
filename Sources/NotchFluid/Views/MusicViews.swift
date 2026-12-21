@@ -14,7 +14,7 @@ struct SeekBar: View {
             let pos = drag.map { $0 * p.duration } ?? p.position(at: ctx.date)
             let frac = p.duration > 0 ? pos / p.duration : 0
             if timesBelow {
-                VStack(spacing: 8) { bar(frac); HStack { time(pos); Spacer(); time(p.duration - pos, minus: true) } }
+                VStack(spacing: 8) { bar(frac); HStack { time(pos); Spacer(); QualityBadge(size: fontSize); Spacer(); time(p.duration - pos, minus: true) } }
             } else {
                 HStack(spacing: 8) { time(pos); bar(frac); time(p.duration - pos, minus: true) }
             }
@@ -49,6 +49,33 @@ struct SeekBar: View {
     static func clock(_ t: Double) -> String {
         let s = max(0, Int(t)), h = s / 3600
         return h > 0 ? String(format: "%d:%02d:%02d", h, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// "Dolby Atmos", "Lossless"… do que está tocando agora.
+struct QualityBadge: View {
+    var size: CGFloat = 9.5
+    @ObservedObject private var p = NowPlayingService.shared
+    /// Os selos oficiais que o app Música mostra, lidos do próprio macOS (nada é copiado para cá). Sem eles, fica só o nome.
+    private static let badges: [String: NSImage] = {
+        guard let b = Bundle(path: "/System/Applications/Music.app") else { return [:] }
+        return ["Dolby Atmos": "DolbyAtmos", "Dolby Audio": "DolbyAudio", "Lossless": "Lossless", "Hi-Res Lossless": "Hi-ResLossless"]
+            .compactMapValues { b.image(forResource: "audioBadge\($0)Template") }
+    }()
+    var body: some View {
+        if let q = p.quality, p.hasTrack {
+            Group {
+                if let i = Self.badges[q] {
+                    // os da Dolby são desenhados com 14 pt de altura e os do Lossless com 18
+                    let h = i.size.height * size / 12
+                    Image(nsImage: i).resizable().renderingMode(.template).interpolation(.high).frame(width: h * i.size.width / max(i.size.height, 1), height: h)
+                } else {
+                    Text(q).font(.system(size: size, weight: .semibold)).lineLimit(1).fixedSize()
+                }
+            }
+            .foregroundStyle(.white.opacity(0.85)).accessibilityElement().accessibilityLabel(q)
+            .help("Formato que está tocando agora").transition(.opacity)
+        }
     }
 }
 
@@ -103,6 +130,7 @@ struct MediaModule: View {
                     if let ic = p.sourceIcon, p.hasTrack { Image(nsImage: ic).resizable().frame(width: 18, height: 18) }
                 }
                 Spacer(minLength: 0)
+                QualityBadge()
                 SeekBar()
                 HStack(spacing: 10) {
                     small("shuffle", "Aleatório") { p.send("shuffle") }
@@ -192,7 +220,7 @@ private struct LyricsOrEmpty: View {
     }
 }
 
-/// Próximas músicas (ou o que já tocou, quando o player não informa a fila).
+/// Próximas músicas; se o player não informa a fila, a lista lida dele; sem nenhuma das duas, o que já tocou.
 struct QueueList: View {
     var large = false
     @ObservedObject private var q = QueueService.shared
@@ -200,16 +228,19 @@ struct QueueList: View {
 
     var body: some View {
         Group {
-            if q.upNext.isEmpty && q.history.isEmpty {
+            if q.upNext.isEmpty && q.history.isEmpty && !q.canOffer {
                 PanelEmpty(icon: "list.bullet", text: q.loading ? "Lendo a fila…" : (p.hasTrack ? "Este player não informa as próximas músicas ao macOS." : "A fila aparece quando algo estiver tocando."), size: large ? 15 : 12)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: large ? 6 : 2) {
+                        if let h = heading, !q.upNext.isEmpty { caption(h) }
                         ForEach(q.upNext) { i in QueueRow(item: i, large: large) { q.play(i) } }
                         if q.upNext.isEmpty {
-                            Text("Este player não informa a fila. Tocadas há pouco:")
-                                .font(.system(size: large ? 13 : 10)).foregroundStyle(.white.opacity(0.5)).padding(.bottom, 2)
-                            ForEach(q.history) { i in QueueRow(item: i, large: large, action: nil) }
+                            if q.canOffer { offer }
+                            if !q.history.isEmpty {
+                                caption(q.canOffer ? "Tocadas há pouco" : "Não deu para ler a lista deste player. Tocadas há pouco:")
+                                ForEach(q.history) { i in QueueRow(item: i, large: large, action: nil) }
+                            }
                         }
                     }
                 }
@@ -219,6 +250,45 @@ struct QueueList: View {
         .onAppear { q.acquire() }
         .onDisappear { q.release() }
     }
+
+    private var heading: String? {
+        guard let l = q.list else { return nil }
+        if l.related { return "Relacionados no YouTube" }
+        let n = l.name.isEmpty ? "Lista atual" : l.name
+        if l.shuffled == true { return n + " · ordem aleatória" }
+        return n
+    }
+    private func caption(_ t: String) -> some View {
+        Text(t).font(.system(size: large ? 13 : 10, weight: .medium)).foregroundStyle(.white.opacity(0.5)).lineLimit(2).padding(.bottom, 2)
+    }
+    private var offer: some View {
+        VStack(alignment: .leading, spacing: large ? 8 : 5) {
+            Button { q.enableList() } label: {
+                Label("Mostrar a lista de reprodução", systemImage: "list.bullet").font(.system(size: large ? 14 : 11, weight: .semibold))
+                    .foregroundStyle(.white).padding(.horizontal, large ? 14 : 10).padding(.vertical, large ? 8 : 5)
+                    .background(Capsule().fill(.white.opacity(0.16))).contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            Text("Busca a página pública da lista no Spotify ou no YouTube, sem login. O macOS pede para o NotchFluid falar com o player.")
+                .font(.system(size: large ? 12 : 9.5)).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, large ? 10 : 6)
+    }
+}
+
+/// Capas da lista, baixadas quando a linha aparece.
+@MainActor private enum CoverCache {
+    static let images = NSCache<NSString, NSImage>()
+    static func load(_ i: QueueItem) async -> NSImage? {
+        guard let k = i.key ?? i.image?.absoluteString else { return nil }
+        if let c = images.object(forKey: k as NSString) { return c }
+        var u = i.image
+        if u == nil, k.hasPrefix("spotify:") { u = await Task.detached { PlaylistSource.spotifyCover(k) }.value }
+        guard let u, let (d, _) = try? await URLSession.shared.data(from: u), let img = NSImage(data: d) else { return nil }
+        images.countLimit = 150
+        images.setObject(img, forKey: k as NSString)
+        return img
+    }
 }
 
 private struct QueueRow: View {
@@ -226,11 +296,12 @@ private struct QueueRow: View {
     let large: Bool
     let action: (() -> Void)?
     @LState private var over = false
+    @LState private var cover: NSImage?
     var body: some View {
         let s: CGFloat = large ? 44 : 28
         HStack(spacing: large ? 12 : 8) {
             Group {
-                if let a = item.artwork { Image(nsImage: a).resizable().scaledToFill() }
+                if let a = item.artwork ?? cover { Image(nsImage: a).resizable().scaledToFill() }
                 else { Image(systemName: "music.note").font(.system(size: s * 0.4)).foregroundStyle(.white.opacity(0.5)) }
             }
             .frame(width: s, height: s).background(.white.opacity(0.08))
@@ -248,6 +319,7 @@ private struct QueueRow: View {
         .contentShape(Rectangle())
         .onHover { over = $0 }
         .onTapGesture { action?() }
+        .task(id: item.id) { if item.artwork == nil { cover = await CoverCache.load(item) } }
     }
 }
 
@@ -259,6 +331,7 @@ struct OutputList: View {
         ScrollView {
             VStack(spacing: large ? 8 : 5) {
                 ForEach(out.devices) { d in OutputRow(device: d, on: d.id == out.currentID, large: large) }
+                SpotifyOutputs(large: large)
                 Button {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")!)
                     FullscreenPlayer.shared.hide()
@@ -270,6 +343,68 @@ struct OutputList: View {
             }
         }
         .scrollIndicators(.never)
+    }
+}
+
+/// Aparelhos do Spotify Connect (Echo, TV, celular…), quando o som vem do Spotify.
+private struct SpotifyOutputs: View {
+    let large: Bool
+    @ObservedObject private var s = SpotifyConnect.shared
+    @ObservedObject private var p = NowPlayingService.shared
+    var body: some View {
+        if s.connected || p.sourceBundleID == "com.spotify.client" {
+            VStack(alignment: .leading, spacing: large ? 8 : 5) {
+                Text("Spotify Connect").font(.system(size: large ? 13 : 10, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).padding(.top, large ? 8 : 3).padding(.leading, 4)
+                if s.connected {
+                    ForEach(s.devices) { d in SpotifyRow(device: d, large: large) }
+                    if let e = s.problem { small(e) } else if s.devices.isEmpty { small("Nenhum aparelho ligado agora.") }
+                } else {
+                    Button { FullscreenPlayer.shared.hide(); SettingsWindow.shared.show(.music) } label: {
+                        Label("Conectar para tocar no Echo, na TV…", systemImage: "link").font(.system(size: large ? 13 : 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: large ? 44 : 32)
+                            .background(Capsule().fill(.white.opacity(0.06))).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onAppear { s.acquire() }.onDisappear { s.release() }
+        }
+    }
+    private func small(_ t: String) -> some View {
+        Text(t).font(.system(size: large ? 12 : 10)).foregroundStyle(.white.opacity(0.55)).padding(.leading, 4).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct SpotifyRow: View {
+    let device: SpotifyDevice
+    let large: Bool
+    @LState private var drag: Double?
+    var body: some View {
+        let v = drag ?? device.volume ?? 0
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(device.active ? 0.12 : 0.06))
+                if device.active, device.volume != nil { Rectangle().fill(.white.opacity(0.22)).frame(width: g.size.width * v) }
+                HStack(spacing: 9) {
+                    Image(systemName: device.icon).font(.system(size: large ? 16 : 13)).frame(width: large ? 26 : 20)
+                    Text(device.name).font(.system(size: large ? 14 : 12, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if drag != nil { Text("\(Int((v * 100).rounded()))%").font(.system(size: 11, weight: .semibold)).monospacedDigit() }
+                    if device.active { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
+                }
+                .foregroundStyle(device.active ? Color(red: 0.36, green: 0.9, blue: 0.5) : .white.opacity(0.8)).padding(.horizontal, 12)
+            }
+            .clipShape(Capsule()).contentShape(Capsule())
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { e in if device.active, device.volume != nil { drag = min(max(e.location.x / g.size.width, 0), 1) } }
+                .onEnded { _ in if let d = drag { SpotifyConnect.shared.setVolume(d, of: device) }; drag = nil })      // um pedido só, ao soltar
+            .simultaneousGesture(TapGesture().onEnded { SpotifyConnect.shared.select(device) })
+        }
+        .frame(height: large ? 44 : 32)
+        .help(device.active ? "Tocando aqui" : "Clique para tocar neste aparelho")
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        .accessibilityAction { SpotifyConnect.shared.select(device) }
     }
 }
 

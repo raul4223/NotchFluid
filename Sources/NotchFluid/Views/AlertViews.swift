@@ -8,8 +8,8 @@ struct AlertContent: View {
         Group {
             switch alert {
             case .level(let l, let v, let muted): LevelHUD(level: l, value: v, muted: muted).padding(.horizontal, 22)
-            case .battery(let name, let icon, let pct, let detail, let low):
-                row(icon: icon, tint: low ? BatteryColor.low : BatteryColor.ok, title: name, detail: detail) {
+            case .battery(let name, let icon, let pct, let detail, let low, let product):
+                row(icon: icon, product: product, tint: low ? BatteryColor.low : BatteryColor.ok, title: name, detail: detail) {
                     HStack(spacing: 7) {
                         Text("\(pct)%").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(.white)
                         BatteryGlyph(percent: pct, low: low)
@@ -25,10 +25,14 @@ struct AlertContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func row<T: View>(icon: String, tint: Color, title: String, detail: String, @ViewBuilder _ trailing: () -> T) -> some View {
+    private func row<T: View>(icon: String, product: Int? = nil, tint: Color, title: String, detail: String, @ViewBuilder _ trailing: () -> T) -> some View {
         HStack(spacing: 11) {
-            Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(tint)
-                .frame(width: 38, height: 38).background(Circle().fill(tint.opacity(0.16)))
+            if let product, DeviceArt.still(product) != nil {
+                DeviceArtView(product: product, icon: icon, size: 46, spin: true).frame(width: 46, height: 40)
+            } else {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(tint)
+                    .frame(width: 38, height: 38).background(Circle().fill(tint.opacity(0.16)))
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                 Text(detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
@@ -224,7 +228,7 @@ struct AlertPill: View {
     @ViewBuilder private func content(_ a: NotchAlert) -> some View {
         switch a {
         case .level(let l, let v, let m): LevelHUD(level: l, value: v, muted: m).frame(width: 230)
-        case .battery(let n, let i, let p, let d, let low): line(i, low ? BatteryColor.low : BatteryColor.ok, "\(n) · \(p)%", d)
+        case .battery(let n, let i, let p, let d, let low, _): line(i, low ? BatteryColor.low : BatteryColor.ok, "\(n) · \(p)%", d)
         case .download(let u, _): line("arrow.down.circle.fill", .nfBlue, u.lastPathComponent, "Baixado")
         case .message(let m): line("message.fill", BatteryColor.ok, m.sender, m.text)
         case .ask(let a): line("questionmark.bubble.fill", a.kind.color, "\(a.kind.displayName) quer uma resposta", "Feche o notch para ver")

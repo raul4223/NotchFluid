@@ -34,6 +34,34 @@ static NSString *appPathForPID(int pid) {
     return r.location == NSNotFound ? p : [p substringToIndex:r.location + 4];
 }
 
+static id val(id o, NSString *k) { @try { return [o valueForKey:k]; } @catch (NSException *e) { return nil; } }
+
+/// Formato de áudio que está tocando (só os apps da Apple informam).
+static NSDictionary *activeFormat(void) {
+    Class R = NSClassFromString(@"MRPlaybackQueueRequest"), D = NSClassFromString(@"MRDestination");
+    SEL mk = NSSelectorFromString(@"defaultPlaybackQueueRequestWithRange:"), local = NSSelectorFromString(@"localDestination");
+    SEL perform = NSSelectorFromString(@"performRequestForDestination:completion:");
+    if (![R respondsToSelector:mk] || ![R instancesRespondToSelector:perform] || ![D respondsToSelector:local]) return nil;
+    id req = ((id (*)(id, SEL, NSRange))objc_msgSend)(R, mk, NSMakeRange(0, 1));
+    @try { [req setValue:@YES forKey:@"includeMetadata"]; } @catch (NSException *e) {}
+    __block NSDictionary *out = nil;
+    dispatch_semaphore_t s = dispatch_semaphore_create(0);
+    void (^cb)(id, id) = ^(id q, id err) {
+        id f = val(val([(NSArray *)val(q, @"contentItems") firstObject], @"metadata"), @"activeFormat");
+        if (f) {
+            NSMutableDictionary *o = [NSMutableDictionary dictionary];
+            for (NSString *k in @[@"tier", @"codec", @"sampleRate", @"bitDepth", @"multiChannel", @"spatialized", @"channelLayout", @"groupID"]) {
+                id v = val(f, k); if (v) o[k] = [v description];
+            }
+            out = o;
+        }
+        dispatch_semaphore_signal(s);
+    };
+    ((void (*)(id, SEL, id, id))objc_msgSend)(req, perform, ((id (*)(id, SEL))objc_msgSend)(D, local), cb);
+    dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
+    return out;
+}
+
 void nf_stream(void *a, void *b) {
     GetInfoFn info = (GetInfoFn)dlsym(mr(), "MRMediaRemoteGetNowPlayingInfo");
     GetPIDFn pidFn = (GetPIDFn)dlsym(mr(), "MRMediaRemoteGetNowPlayingApplicationPID");
@@ -42,6 +70,7 @@ void nf_stream(void *a, void *b) {
 
     NSString *lastLine = nil;
     NSUInteger lastArtHash = 0;
+    NSString *formatKey = nil; NSDictionary *format = nil; int formatTick = 0;
     dispatch_queue_t q = dispatch_queue_create("nf.media", DISPATCH_QUEUE_SERIAL);
     for (;;) {
         @autoreleasepool {
@@ -58,6 +87,7 @@ void nf_stream(void *a, void *b) {
             o[@"title"]    = [d[@"kMRMediaRemoteNowPlayingInfoTitle"] description] ?: @"";
             o[@"artist"]   = [d[@"kMRMediaRemoteNowPlayingInfoArtist"] description] ?: @"";
             o[@"album"]    = [d[@"kMRMediaRemoteNowPlayingInfoAlbum"] description] ?: @"";
+            o[@"albumID"]  = [d[@"kMRMediaRemoteNowPlayingInfoAlbumiTunesStoreAdamIdentifier"] description] ?: @"";
             o[@"duration"] = d[@"kMRMediaRemoteNowPlayingInfoDuration"] ?: @0;
             o[@"playing"]  = @(playing);
             o[@"pid"]      = @(pid);
@@ -67,6 +97,15 @@ void nf_stream(void *a, void *b) {
             o[@"rate"]     = d[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] ?: @(playing ? 1 : 0);
             NSDate *ts = d[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
             o[@"ts"]       = @(ts ? ts.timeIntervalSince1970 : 0);   // sem mídia: valor fixo (com a hora atual, saía uma linha nova por segundo)
+
+            // formato: logo depois de a música mudar (demora um instante para valer) e de vez em quando, porque a saída muda o formato
+            if ([o[@"app"] hasSuffix:@"/Music.app"] || [o[@"app"] hasSuffix:@"/TV.app"]) {
+                NSString *k = [NSString stringWithFormat:@"%@|%@|%d", o[@"title"], o[@"album"], playing];
+                if (![k isEqualToString:formatKey]) { formatKey = k; formatTick = 0; format = nil; }
+                if (playing && (formatTick == 1 || formatTick == 3 || formatTick % 15 == 7)) format = activeFormat();
+                formatTick++;
+                if (format) o[@"format"] = format;
+            } else { formatKey = nil; format = nil; }
 
             NSData *art = d[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
             NSUInteger h = art ? art.hash ^ art.length : 0;
@@ -120,7 +159,6 @@ void nf_send(void *a, void *b) {
     [NSThread sleepForTimeInterval:0.15];
 }
 
-static id val(id o, NSString *k) { @try { return [o valueForKey:k]; } @catch (NSException *e) { return nil; } }
 
 void nf_queue(void *a, void *b) {
     @autoreleasepool {

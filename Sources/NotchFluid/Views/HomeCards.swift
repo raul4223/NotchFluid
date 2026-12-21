@@ -40,24 +40,31 @@ struct HomeBatteriesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             CardTitle(widget: .batteries)
-            ForEach(b.all.prefix(4)) { d in
-                HStack(spacing: 9) {
-                    Image(systemName: d.icon).font(.system(size: 13)).foregroundStyle(.white.opacity(0.85)).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(d.name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
-                        if !d.detail.isEmpty { Text(d.detail).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5)) }
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 2)
-                    Text("\(d.percent)%").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.85)).fixedSize()
-                    BatteryGlyph(percent: d.percent, low: d.percent <= 20 && !d.charging)
-                }
-                .frame(height: 27)
-            }
+            ForEach(b.all.prefix(4)) { d in BatteryRow(d: d) }
             Spacer(minLength: 0)
             if b.devices.isEmpty { Text("Fones, teclado e mouse Bluetooth aparecem aqui ao conectar.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)) }
         }
         .padding(14)
+    }
+}
+
+private struct BatteryRow: View {
+    let d: DeviceCharge
+    @LState private var over = false
+    var body: some View {
+        HStack(spacing: 9) {
+            DeviceArtView(product: d.product, icon: d.icon, size: 30, spin: over)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(d.name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
+                if !d.detail.isEmpty { Text(d.detail).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5)) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 2)
+            Text("\(d.percent)%").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.85)).fixedSize()
+            BatteryGlyph(percent: d.percent, low: d.percent <= 20 && !d.charging)
+        }
+        .frame(height: 27)
+        .contentShape(Rectangle()).onHover { over = $0 }
     }
 }
 

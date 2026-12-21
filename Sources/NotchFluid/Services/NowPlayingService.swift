@@ -22,6 +22,26 @@ final class NowPlayingService: ObservableObject {
     var rate: Double = 0
     var duration: Double = 0
     var album = ""
+    /// Álbum no Apple Music (só o app Música informa).
+    private(set) var albumID = ""
+    /// Selo do formato que está tocando ("Dolby Atmos", "Lossless"…), quando o player informa.
+    @Published private(set) var quality: String?
+    private static let testQuality = CommandLine.arguments.firstIndex(of: "--quality").map { CommandLine.arguments[$0 + 1] }      // teste
+    /// O que o macOS diz do formato → nome que a Apple usa.
+    static func quality(_ f: [String: Any]) -> String? {
+        func s(_ k: String) -> String { f[k].map { "\($0)" } ?? "" }
+        func n(_ k: String) -> Double { Double(s(k)) ?? 0 }
+        // o codec vem como número de quatro letras
+        let c = UInt32(exactly: n("codec")) ?? 0, codec = String([24, 16, 8, 0].compactMap { sh in UnicodeScalar(UInt8((c >> UInt32(sh)) & 0xFF)) }.map(Character.init)).lowercased()
+        let all = (s("groupID") + " " + s("channelLayout")).lowercased()
+        if all.contains("atmos") || codec == "ec+3" || codec == "qc+3" { return "Dolby Atmos" }
+        if ["ec-3", "ac-3", "qec3", "qac3"].contains(codec) { return "Dolby Audio" }
+        if all.contains("lossless") || codec == "alac" || codec == "qlac" || codec == "flac" {
+            let rate = n("sampleRate") > 1000 ? n("sampleRate") / 1000 : n("sampleRate")
+            return rate > 48 ? "Hi-Res Lossless" : "Lossless"
+        }
+        return nil
+    }
     /// Posição atual estimada (s).
     func position(at now: Date = Date()) -> Double {
         let p = anchorElapsed + (isPlaying ? now.timeIntervalSince(anchorDate) * max(rate, 0) : 0)
@@ -115,6 +135,8 @@ final class NowPlayingService: ObservableObject {
             if self.title != title || self.artist != artist {
                 QueueService.shared.trackChanged(title: title, artist: artist, previous: (self.title, self.artist, self.artwork))
             }
+            let quality = Self.testQuality ?? (o["format"] as? [String: Any]).flatMap(Self.quality)
+            if self.quality != quality { self.quality = quality }
             if self.title != title { self.title = title }
             if self.artist != artist { self.artist = artist }
             if self.isPlaying != playing { self.isPlaying = playing }
@@ -125,6 +147,7 @@ final class NowPlayingService: ObservableObject {
             if let art { self.artwork = art; if let color { self.artworkColor = color } }
             if !hasTrack || artCleared { self.artwork = nil }
             self.album = album; self.duration = duration
+            self.albumID = o["albumID"].map { "\($0)" }.flatMap { $0 == "0" ? nil : $0 } ?? ""
             self.anchorElapsed = elapsed; self.anchorDate = ts; self.rate = rate
             NotificationCenter.default.post(name: .nfPlayback, object: nil)
             LyricsService.shared.update(title: title, artist: artist, album: album, duration: duration)

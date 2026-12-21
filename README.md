@@ -28,9 +28,11 @@ Isso vem desligado. Ao ligar em **Ajustes → Agentes**, o app acrescenta uma en
 
 ## O que mais ele faz
 
-- **Música:** capa, letra sincronizada, fila, escolha da saída de som e player em tela cheia. A fila depende do que o player informa ao macOS.
+- **Música:** capa, letra sincronizada, escolha da saída de som e player em tela cheia, com capas animadas do Apple Music quando o álbum tem uma. Mostra o selo Dolby Atmos ou Lossless quando o app Música informa o formato.
+- **Lista de reprodução:** as próximas músicas do Apple Music, do Spotify, do YouTube e do YouTube Music (no Chrome, Safari e similares). No Spotify e no YouTube, a lista precisa ser pública.
+- **Spotify Connect (opcional):** toque no Echo, na TV ou no celular e veja a fila na ordem certa, mesmo no aleatório. Exige conta Premium e um Client ID seu, criado no painel do Spotify; o passo a passo está em **Ajustes → Música**.
 - **Calendário:** agenda, semana ou mês, com lembretes e criação de eventos.
-- **Avisos:** volume, brilho, bateria do Mac e dos acessórios e downloads concluídos. Mensagens do iMessage e do WhatsApp estão em teste.
+- **Avisos:** volume, brilho, bateria do Mac e dos acessórios (com o seu modelo de AirPods em 3D) e downloads concluídos. Mensagens do iMessage e do WhatsApp estão em teste.
 - **Arquivos:** solte no notch para guardar ou mandar por AirDrop, com prévia, compactar e converter imagens.
 - **Tela bloqueada:** música e timers à vista.
 - **Widgets:** monte o Recanto na galeria com notas, espelho, timer, sistema, baterias e mais.
@@ -59,6 +61,9 @@ O app só usa a internet para:
 | Atualizações (GitHub) | nada além do pedido da versão mais nova | ✓ |
 | Letras (LRCLIB) | título, artista, álbum e duração da música | ✓ |
 | Mais do artista (iTunes) | nome do artista | ✓ (vem desligado) |
+| Lista de reprodução (Spotify e YouTube) | o endereço da lista, do vídeo e das faixas, sem login nem cookies | ✓ (vem desligado) |
+| Spotify Connect | o que a API oficial do Spotify pede para ler aparelhos e fila; o acesso fica nas Chaves do Mac | ✓ (só se você conectar) |
+| Capas animadas (Apple Music) | título, artista e álbum da música | ✓ (vem desligado) |
 
 As permissões do macOS (calendário, câmera, áudio, Acessibilidade) só são pedidas quando você usa o recurso, e o código está todo aqui para conferir.
 

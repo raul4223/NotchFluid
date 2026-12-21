@@ -7,6 +7,7 @@ struct DeviceCharge: Identifiable, Equatable {
     let id: String
     let name: String
     let icon: String
+    var product: Int? = nil      // código do produto Apple (DeviceArt)
     let percent: Int             // o menor entre os lados, no caso dos fones
     let detail: String           // "E 87% · D 71% · Estojo 40%"
     var charging = false
@@ -75,12 +76,17 @@ final class DeviceBattery: ObservableObject {
                     if let rr, rr > 0 { parts.append("D \(rr)%") }
                     if let c, c > 0 { parts.append("Estojo \(c)%") }
                     out.append(DeviceCharge(id: v["device_address"] as? String ?? name, name: name,
-                                            icon: icon(name, v["device_minorType"] as? String ?? ""), percent: level,
+                                            icon: icon(name, v["device_minorType"] as? String ?? ""), product: product(v), percent: level,
                                             detail: parts.joined(separator: " · ")))
                 }
             }
         }
         return out.sorted { $0.name < $1.name }
+    }
+
+    private static func product(_ v: [String: Any]) -> Int? {
+        guard (v["device_vendorID"] as? String)?.lowercased() == "0x004c", let p = v["device_productID"] as? String else { return nil }
+        return Int(p.dropFirst(2), radix: 16)
     }
 
     private static func icon(_ name: String, _ type: String) -> String {
@@ -107,12 +113,12 @@ final class DeviceBattery: ObservableObject {
             let step = d.percent <= 10 ? 10 : (d.percent <= 20 ? 20 : 0)
             if step > 0, step < (warnedLow[d.id] ?? 100) {
                 warnedLow[d.id] = step
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Bateria fraca", low: true)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Bateria fraca", low: true, product: d.product)) }
             } else if isNew {
                 if d.percent >= 100 { warnedFull.insert(d.id) }
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Conectado", low: false)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Conectado", low: false, product: d.product)) }
             } else if d.percent >= 100, known != nil, warnedFull.insert(d.id).inserted {
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: 100, detail: "Carga completa", low: false)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: 100, detail: "Carga completa", low: false, product: d.product)) }
             } else if d.percent >= 100 { warnedFull.insert(d.id) }
         }
         known = ids
@@ -129,7 +135,7 @@ final class DeviceBattery: ObservableObject {
             let pct = cur * 100 / max
             let plugged = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let charging = d[kIOPSIsChargingKey] as? Bool ?? false
-            let v = DeviceCharge(id: "mac", name: "MacBook", icon: "laptopcomputer", percent: pct,
+            let v = DeviceCharge(id: "mac", name: "MacBook", icon: "laptopcomputer", product: DeviceArt.mac, percent: pct,
                                  detail: plugged ? (charging ? "Carregando" : "Na tomada") : "Na bateria", charging: charging, isMac: true)
             if v != mac { mac = v }
             defer { macPrev = (pct, plugged, charging) }

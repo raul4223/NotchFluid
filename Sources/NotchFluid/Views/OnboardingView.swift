@@ -142,11 +142,11 @@ struct GlassSample: View {
 /// Palco: um notch em miniatura que mostra cada aviso ao tocar no botão.
 private struct TryStep: View {
     @EnvironmentObject private var vm: NotchViewModel
-    @LState private var pick = 0
+    @LState private var pick = CommandLine.arguments.firstIndex(of: "--pick").flatMap { Int(CommandLine.arguments[$0 + 1]) } ?? 0      // teste
     @LState private var level = 0.5
     private var items: [(String, String, NotchAlert?)] {
         [("Volume", "speaker.wave.2.fill", .level(.volume, value: level, muted: false)),
-         ("Bateria", "airpods.pro", .battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: "Carga completa", low: false)),
+         ("Bateria", "airpods.pro", .battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: "Carga completa", low: false, product: 0x2024)),
          ("Download", "arrow.down.circle.fill", .info(icon: "arrow.down.circle.fill", colorHex: "5AA6FF", title: "Apresentação.pdf", detail: "12,4 MB · Downloads")),
          ("Mensagem", "message.fill", .info(icon: "message.fill", colorHex: "3DDB6B", title: "Ana", detail: "Vamos almoçar amanhã?")),
          ("Música", "music.note", nil)]
@@ -294,8 +294,15 @@ private struct PrivacyStep: View {
             .frame(width: 520)
             HStack(spacing: 8) {
                 Toggle("Buscar letras", isOn: $prefs.onlineLyrics).toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                Text("Buscar letras na LRCLIB. Envia só os dados da música (título, artista, álbum e duração). Fora isso, o app só consulta o GitHub para se atualizar.")
-                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
+                Text("Buscar letras na LRCLIB. Envia só os dados da música (título, artista, álbum e duração).")
+                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 480)
+            HStack(spacing: 8) {
+                Toggle("Listas e capas animadas", isOn: Binding(get: { prefs.onlineQueue && prefs.motionCover }, set: { prefs.onlineQueue = $0; prefs.motionCover = $0 }))
+                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                Text("Mostrar a lista do Spotify e do YouTube e as capas animadas do Apple Music. Lê páginas públicas, sem login.")
+                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(width: 480)
         }

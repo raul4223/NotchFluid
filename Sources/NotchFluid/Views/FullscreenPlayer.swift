@@ -25,6 +25,11 @@ final class FullscreenPlayer {
         w.setFrame(screen.frame, display: true)
         w.alphaValue = 0
         window = w
+        if CommandLine.arguments.contains("--behind") {       // teste: atrás das janelas, sem roubar o foco
+            w.level = .normal; w.alphaValue = 1; w.orderBack(nil)
+            print("janela", w.windowNumber); fflush(stdout)
+            return
+        }
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.35; w.animator().alphaValue = 1 }
@@ -87,6 +92,8 @@ struct FullscreenPlayerView: View {
     }
     @ObservedObject private var p = NowPlayingService.shared
     @ObservedObject private var out = AudioOutput.shared
+    @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var motion = MotionCover.shared
     @StateObject private var backdrop = Backdrop()
     @AppStorage("fullscreenSide") private var sideID = "lyrics"
     @Namespace private var ns
@@ -100,6 +107,7 @@ struct FullscreenPlayerView: View {
                 controls.frame(width: min(560, art * 0.62))
                     .padding(.leading, g.size.width * 0.105).padding(.bottom, g.size.height * 0.1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                if !prefs.motionAsked, p.hasTrack { motionOffer.padding(.leading, 58).padding(.top, 46) }
                 clock.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 58).padding(.top, 46)
                 if let side {
                     sidePanel(side)
@@ -121,6 +129,10 @@ struct FullscreenPlayerView: View {
         .ignoresSafeArea()
         .onAppear { backdrop.update(p.artwork) }
         .onReceive(p.$artwork) { backdrop.update($0) }
+        .onAppear { motion.update() }
+        .onDisappear { motion.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .nfPlayback)) { _ in motion.update() }
+        .onChange(of: prefs.motionCover) { motion.update() }
     }
 
     private func background(_ size: CGSize, art h: CGFloat) -> some View {
@@ -140,6 +152,11 @@ struct FullscreenPlayerView: View {
                                          startPoint: .leading, endPoint: .trailing))
                     .id(ObjectIdentifier(a)).transition(.opacity)
             }
+            if let f = motion.file, p.hasTrack {
+                MotionCoverView(file: f, playing: p.isPlaying || CommandLine.arguments.contains("--motion-album")).frame(width: h * 1.02, height: h).id(f).transition(.opacity)
+                // o desenho muda o tempo todo atrás dos controles
+                LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.62), location: 0.78)], startPoint: .top, endPoint: .bottom)
+            }
             // legibilidade: base e direita mais escuras
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.25),
                                    .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.72), location: 1)],
@@ -147,6 +164,24 @@ struct FullscreenPlayerView: View {
             LinearGradient(colors: [.clear, .black.opacity(0.42)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .trailing)
         }
         .animation(.easeInOut(duration: 0.6), value: p.artwork)
+    }
+
+    private var motionOffer: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles.rectangle.stack").font(.system(size: 17))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Usar capas animadas?").font(.system(size: 13, weight: .semibold))
+                Text("Vêm do Apple Music e servem para qualquer player.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
+            }
+            Button { withAnimation(Anim.tab) { prefs.motionCover = true } } label: {
+                Text("Ativar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.white))
+            }
+            Button { withAnimation(Anim.tab) { prefs.motionAsked = true } } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 22, height: 22).contentShape(Rectangle()) }
+                .accessibilityLabel("Agora não")
+        }
+        .buttonStyle(.plain).foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(Capsule().fill(.black.opacity(0.55)))
     }
 
     private var controls: some View {

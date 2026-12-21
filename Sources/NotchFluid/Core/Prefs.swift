@@ -75,6 +75,14 @@ final class Prefs: ObservableObject {
     /// Buscar músicas e álbuns do artista na iTunes Search (envia o nome do artista). Desligado por padrão.
     @Published var onlineArtist: Bool { didSet { d.set(onlineArtist, forKey: "onlineArtist") } }
 
+    /// Ler a lista de reprodução do player (consulta a página pública dela no Spotify ou no YouTube). Desligado por padrão.
+    @Published var onlineQueue: Bool { didSet { d.set(onlineQueue, forKey: "onlineQueue") } }
+
+    /// Capas animadas do Apple Music na tela cheia (pergunta à Apple pelo álbum). Desligado até a pessoa escolher.
+    @Published var motionCover: Bool { didSet { d.set(motionCover, forKey: "motionCover"); motionAsked = true } }
+    /// Já escolheu? Enquanto não, a tela cheia oferece uma vez.
+    @Published var motionAsked: Bool { didSet { d.set(motionAsked, forKey: "motionAsked") } }
+
     private init() {
         roundness    = d.object(forKey: "roundness") as? Double ?? 1.0
         transparency = d.object(forKey: "transparencyV2") as? Double ?? 0.45
@@ -112,6 +120,9 @@ final class Prefs: ObservableObject {
         lockTimers   = flag("lockTimers", true)
         onlineLyrics = flag("onlineLyrics", true)
         onlineArtist = flag("onlineArtist", false)
+        onlineQueue  = flag("onlineQueue", false)
+        motionCover  = flag("motionCover", false)
+        motionAsked  = flag("motionAsked", false)
     }
 
     func resetAppearance() {

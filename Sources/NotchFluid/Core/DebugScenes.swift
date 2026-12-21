@@ -28,8 +28,8 @@ enum DebugScenes {
                 case "permission":
                     c.show(.ask(AgentAsk(id: UUID(), kind: .codex, project: "loja", body: .permission(tool: "shell", detail: "npm run build && npm test"))))
                 case "brightness": c.show(.level(.brightness, value: 0.4, muted: false))
-                case "battery": c.show(.battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: "Carga completa", low: false))
-                case "low": c.show(.battery(name: "Magic Keyboard", icon: "keyboard.fill", percent: 9, detail: "Bateria fraca", low: true))
+                case "battery": c.show(.battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: "Carga completa", low: false, product: 0x2024))
+                case "low": c.show(.battery(name: "Magic Keyboard", icon: "keyboard.fill", percent: 9, detail: "Bateria fraca", low: true, product: 0x029C))
                 case "download": if let f = value("--file") { c.show(.download(url: URL(fileURLWithPath: f), size: DownloadWatcher.size(of: URL(fileURLWithPath: f)))) }
                 default:
                     c.show(.message(IncomingMessage(bundleID: "com.apple.MobileSMS", sender: "Ana", text: "Vamos almoçar amanhã?")))

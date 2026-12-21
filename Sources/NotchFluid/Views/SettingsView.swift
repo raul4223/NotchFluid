@@ -201,10 +201,14 @@ struct SettingsView: View {
             Toggle("Mostrar o que está tocando no notch", isOn: $prefs.showMedia)
             Toggle("Buscar letras na internet", isOn: $prefs.onlineLyrics)
             Toggle("Buscar músicas e álbuns do artista", isOn: $prefs.onlineArtist)
-            note("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele.")
+            Toggle("Mostrar a lista de reprodução do player", isOn: $prefs.onlineQueue)
+            note("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele. A lista vem da página pública dela no Spotify ou no YouTube, sem login.")
         }
+        SpotifySection()
         Section("Tela cheia") {
             HStack { Text("Abrir com ⌥⌘P ou clicando na capa"); Spacer(); Button("Abrir agora") { FullscreenPlayer.shared.show() } }
+            Toggle("Capas animadas do Apple Music", isOn: $prefs.motionCover)
+            note("Servem para qualquer player, quando o álbum tem uma. Envia à Apple só a música e o álbum.")
             note("Espaço pausa, as setas trocam de música e mudam o volume, Esc sai.")
         }
     }
@@ -343,6 +347,9 @@ struct SettingsView: View {
         Section("O que usa a internet") {
             Toggle("Letras (LRCLIB)", isOn: $prefs.onlineLyrics); note("Envia título, artista, álbum e duração da música.")
             Toggle("Artista (busca do iTunes)", isOn: $prefs.onlineArtist); note("Envia só o nome do artista.")
+            Toggle("Lista de reprodução (Spotify e YouTube)", isOn: $prefs.onlineQueue); note("Pede a página pública da lista e as capas, sem login nem cookies.")
+            HStack { Text("Spotify Connect"); Spacer(); Text(SpotifyConnect.shared.connected ? "Conectado" : "Desligado").foregroundStyle(.secondary) }; note("Só se você conectar sua conta em Música: lê os aparelhos e a fila. O acesso fica nas Chaves deste Mac.")
+            Toggle("Capas animadas (Apple Music)", isOn: $prefs.motionCover); note("Envia título, artista e álbum da música para achar a capa.")
             Toggle("Atualizações (GitHub)", isOn: $updater.autoCheck); note("Pergunta qual é a versão mais nova.")
         }
         Section("Permissões") {
@@ -400,4 +407,38 @@ struct PaletteSwatch: View {
         .buttonStyle(.plain)
         .help(palette.name)
     }
+}
+
+/// Conectar a conta do Spotify (aparelhos do Connect e fila na ordem certa).
+private struct SpotifySection: View {
+    @ObservedObject private var s = SpotifyConnect.shared
+    @LState private var copied = false
+    var body: some View {
+        Section("Spotify Connect") {
+            if s.connected {
+                HStack { Label("Conectado", systemImage: "checkmark.circle.fill").foregroundStyle(.green); Spacer(); Button("Desconectar") { s.disconnect() } }
+                small("Seus aparelhos aparecem em Saída de som, e a fila vem na ordem certa mesmo no aleatório.")
+            } else {
+                small("Toque no Echo, na TV ou no celular direto do NotchFluid e veja a fila na ordem certa, mesmo no aleatório. O Spotify pede que você crie um acesso próprio, grátis de criar, com uma conta Premium. É uma vez só:")
+                HStack { Text("1. Crie um app no painel do Spotify, marcando Web API"); Spacer(); Button("Abrir painel") { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) { Text("2. Em Redirect URI, cole este endereço"); Text(SpotifyConnect.redirect).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button(copied ? "Copiado" : "Copiar") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(SpotifyConnect.redirect, forType: .string); copied = true }
+                }
+                TextField("3. Cole o Client ID", text: $s.clientID)
+                HStack {
+                    switch s.state {
+                    case .waiting: ProgressView().controlSize(.small); Text("Termine o login no navegador").foregroundStyle(.secondary)
+                    case .failed(let m): Text(m).foregroundStyle(.orange)
+                    default: if let p = s.problem { Text(p).foregroundStyle(.orange) }
+                    }
+                    Spacer()
+                    if s.state == .waiting { Button("Cancelar") { s.cancel() } } else { Button("Conectar") { s.connect() }.disabled(s.clientID.isEmpty) }
+                }
+                small("O login é na página do Spotify; o NotchFluid nunca vê sua senha.")
+            }
+        }
+    }
+    private func small(_ t: String) -> some View { Text(t).font(.caption).foregroundStyle(.secondary) }
 }

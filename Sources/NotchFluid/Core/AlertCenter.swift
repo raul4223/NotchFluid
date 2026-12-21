@@ -14,7 +14,7 @@ struct IncomingMessage: Equatable {
 enum NotchAlert: Equatable {
     enum Level: Equatable { case volume, brightness }
     case level(Level, value: Double, muted: Bool)
-    case battery(name: String, icon: String, percent: Int, detail: String, low: Bool)
+    case battery(name: String, icon: String, percent: Int, detail: String, low: Bool, product: Int? = nil)
     case download(url: URL, size: Int64)
     case message(IncomingMessage)
     case ask(AgentAsk)
@@ -70,7 +70,7 @@ final class AlertCenter: ObservableObject {
         switch a {
         case .download(let u, _):
             NotificationLog.shared.add(icon: "arrow.down.circle.fill", color: "5AA6FF", title: "Download concluído", subtitle: u.lastPathComponent)
-        case .battery(let n, let i, let p, _, true):
+        case .battery(let n, let i, let p, _, true, _):
             NotificationLog.shared.add(icon: i, color: "FF5245", title: "Bateria fraca", subtitle: "\(n) com \(p)%")
         default: break
         }
