@@ -77,6 +77,7 @@ final class MessageBridge {
         AXUIElementSetMessagingTimeout(app, 1)
         var found: [AXUIElement] = []
         for w in children(app, kAXWindowsAttribute) { collect(w, into: &found, depth: 0) }
+        if let f = Self.trace { trace(app, found.count, f) }
         for b in found {
             guard let (bundle, sender, text) = read(b) else { continue }
             let key = "\(bundle)|\(sender)|\(text)"
@@ -103,10 +104,7 @@ final class MessageBridge {
     private func read(_ b: AXUIElement) -> (String, String, String)? {
         let desc = string(b, kAXDescriptionAttribute) ?? ""
         let stacking = string(b, "AXStackingIdentifier") ?? ""
-        let bundle = Self.apps.keys.first { stacking.contains($0) }
-            ?? Self.apps.first { desc.lowercased().hasPrefix($0.value.lowercased() + ",") }?.key
-            ?? (desc.lowercased().hasPrefix("messages,") ? "com.apple.MobileSMS" : nil)
-        guard let bundle else { return nil }
+        guard let bundle = Self.app(desc: desc, stacking: stacking) else { return nil }
         var title = "", subtitle = "", body = "", loose: [String] = []
         texts(b, depth: 0) { id, v in
             switch id {
@@ -120,6 +118,13 @@ final class MessageBridge {
         guard !title.isEmpty else { return nil }
         if !subtitle.isEmpty { title += " · " + subtitle }
         return (bundle, title, body)
+    }
+
+    /// De que app é o aviso. O macOS 27 não informa mais o identificador, então vale o nome no começo da descrição ("WhatsApp, Ana, Oi").
+    static func app(desc: String, stacking: String) -> String? {
+        if let b = apps.keys.first(where: { stacking.contains($0) }) { return b }
+        let d = clean(desc).lowercased()
+        return apps.first { d.hasPrefix($0.value.lowercased() + ",") }?.key ?? (d.hasPrefix("messages,") ? "com.apple.MobileSMS" : nil)
     }
 
     private func texts(_ e: AXUIElement, depth: Int, _ f: (String, String) -> Void) {
@@ -207,6 +212,31 @@ final class MessageBridge {
         guard (try? p.run()) != nil else { return false }
         p.waitUntilExit()
         return p.terminationStatus == 0
+    }
+
+    // MARK: diagnóstico
+
+    /// `--trace-avisos arquivo`: grava só a ESTRUTURA dos avisos do macOS (papéis, identificadores e tamanhos), nunca o que está escrito.
+    private static let trace = CommandLine.arguments.firstIndex(of: "--trace-avisos").map { CommandLine.arguments[$0 + 1] }
+    private func trace(_ app: AXUIElement, _ found: Int, _ file: String) {
+        var out = "== avisos reconhecidos: \(found)\n"
+        func walk(_ e: AXUIElement, _ d: Int) {
+            guard d < 14 else { return }
+            let desc = string(e, kAXDescriptionAttribute) ?? ""
+            // do texto, só se ele começa com o nome de um app conhecido e com que caractere invisível
+            let clean = Self.clean(desc), known = Self.apps.values.first { clean.lowercased().hasPrefix($0.lowercased()) } ?? "-"
+            let mark = desc.unicodeScalars.first.map { $0.properties.isDefaultIgnorableCodePoint ? "U+" + String($0.value, radix: 16) : "-" } ?? "-"
+            out += String(repeating: "  ", count: d) + [string(e, kAXRoleAttribute) ?? "?", string(e, kAXSubroleAttribute) ?? "-", "id=" + (string(e, kAXIdentifierAttribute) ?? "-"),
+                "stack=" + (string(e, "AXStackingIdentifier") ?? "-"), "desc=\(desc.count) app=\(known) marca=\(mark)", "valor=\((string(e, kAXValueAttribute) ?? "").count)"].joined(separator: " ") + "\n"
+            for c in children(e, kAXChildrenAttribute) { walk(c, d + 1) }
+        }
+        for w in children(app, kAXWindowsAttribute) { walk(w, 1) }
+        guard let h = FileHandle(forWritingAtPath: file) ?? { FileManager.default.createFile(atPath: file, contents: nil); return FileHandle(forWritingAtPath: file) }() else { return }
+        h.seekToEndOfFile(); h.write(Data(out.utf8)); try? h.close()
+    }
+    /// Alguns apps põem marcas invisíveis no próprio nome (o do WhatsApp começa com U+200E).
+    static func clean(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint })).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: utilidades AX
