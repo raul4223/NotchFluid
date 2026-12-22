@@ -136,11 +136,16 @@ final class MotionCover: ObservableObject {
 struct MotionCoverView: NSViewRepresentable {
     let file: URL
     let playing: Bool
+    var centered = false          // some dos dois lados
 
     final class V: NSView {
         let player = AVQueuePlayer(), pl = AVPlayerLayer(), fade = CAGradientLayer()
         var looper: AVPlayerLooper?, obs: NSKeyValueObservation?
         override func hitTest(_ p: NSPoint) -> NSView? { nil }
+        func setFade(_ centered: Bool) {
+            fade.colors = [centered ? 0 : 1, 1, 1, 0.45, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
+            fade.locations = centered ? [0, 0.07, 0.93, 0.965, 1] : [0, 0.2, 0.55, 0.8, 1]
+        }
         override func layout() {
             super.layout()
             CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -158,8 +163,7 @@ struct MotionCoverView: NSViewRepresentable {
         v.pl.player = v.player
         v.pl.videoGravity = .resizeAspectFill
         v.fade.startPoint = CGPoint(x: 0, y: 0.5); v.fade.endPoint = CGPoint(x: 1, y: 0.5)
-        v.fade.colors = [1, 1, 0.45, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
-        v.fade.locations = [0, 0.55, 0.8, 1]
+        v.setFade(centered)
         v.layer?.mask = v.fade
         v.layer?.addSublayer(v.pl)
         v.layer?.opacity = 0
@@ -175,6 +179,6 @@ struct MotionCoverView: NSViewRepresentable {
         if playing { v.player.play() }
         return v
     }
-    func updateNSView(_ v: V, context: Context) { playing ? v.player.play() : v.player.pause() }
+    func updateNSView(_ v: V, context: Context) { v.setFade(centered); playing ? v.player.play() : v.player.pause() }
     static func dismantleNSView(_ v: V, coordinator: ()) { v.obs = nil; v.looper?.disableLooping(); v.player.pause(); v.player.removeAllItems() }
 }

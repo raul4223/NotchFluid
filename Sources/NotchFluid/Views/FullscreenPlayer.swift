@@ -94,22 +94,33 @@ struct FullscreenPlayerView: View {
     @ObservedObject private var out = AudioOutput.shared
     @ObservedObject private var prefs = Prefs.shared
     @ObservedObject private var motion = MotionCover.shared
+    @ObservedObject private var lyrics = LyricsService.shared
     @StateObject private var backdrop = Backdrop()
+    /// A última busca terminou sem letra. Enquanto procura a próxima, vale a resposta anterior, para a tela não ir e voltar.
+    @LState private var noLyrics = false
     @AppStorage("fullscreenSide") private var sideID = "lyrics"
     @Namespace private var ns
     private var side: Side? { Side(rawValue: sideID) }
+    /// Sem nada para mostrar ao lado, a capa e os controles ficam no meio da tela.
+    private var centered: Bool { side == nil || (side == .lyrics && noLyrics) }
+    private func checkLyrics() {
+        let gone = !lyrics.available && prefs.onlineLyrics
+        guard !lyrics.loading, gone != noLyrics else { return }
+        withAnimation(.spring(response: 0.7, dampingFraction: 0.9)) { noLyrics = gone }
+    }
 
     var body: some View {
         GeometryReader { g in
             let art = min(g.size.height, g.size.width * 0.66)
             ZStack(alignment: .topLeading) {
                 background(g.size, art: g.size.height)
-                controls.frame(width: min(560, art * 0.62))
-                    .padding(.leading, g.size.width * 0.105).padding(.bottom, g.size.height * 0.1)
+                let w = min(560, art * 0.62)
+                controls.frame(width: w)
+                    .padding(.leading, centered ? (g.size.width - w) / 2 : g.size.width * 0.105).padding(.bottom, g.size.height * 0.1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 if !prefs.motionAsked, p.hasTrack { motionOffer.padding(.leading, 58).padding(.top, 46) }
                 clock.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 58).padding(.top, 46)
-                if let side {
+                if let side, !centered {
                     sidePanel(side)
                         .frame(width: min(430, g.size.width * 0.3))
                         .frame(maxHeight: .infinity)
@@ -120,6 +131,9 @@ struct FullscreenPlayerView: View {
                 HStack {
                     round("arrow.down.right.and.arrow.up.left", L("Sair da tela cheia (Esc)")) { FullscreenPlayer.shared.hide() }
                     Spacer()
+                    if side == .lyrics, noLyrics, !lyrics.loading, p.hasTrack {
+                        Text(L("Sem letra para esta música.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).padding(.trailing, 8).transition(.opacity)
+                    }
                     tabs
                 }
                 .padding(.horizontal, 58).padding(.bottom, 44)
@@ -128,6 +142,10 @@ struct FullscreenPlayerView: View {
         }
         .ignoresSafeArea()
         .onAppear { backdrop.update(p.artwork) }
+        .onAppear { noLyrics = !lyrics.loading && !lyrics.available && prefs.onlineLyrics }
+        .onChange(of: lyrics.loading) { checkLyrics() }
+        .onChange(of: lyrics.available) { checkLyrics() }
+        .onChange(of: prefs.onlineLyrics) { checkLyrics() }
         .onReceive(p.$artwork) { backdrop.update($0) }
         .onAppear { motion.update() }
         .onDisappear { motion.stop() }
@@ -136,7 +154,13 @@ struct FullscreenPlayerView: View {
     }
 
     private func background(_ size: CGSize, art h: CGFloat) -> some View {
-        ZStack(alignment: .leading) {
+        let x = centered ? (size.width - h * 1.02) / 2 : 0
+        // no meio, a capa aparece quase inteira e some só nas bordas
+        let fade = LinearGradient(stops: centered
+            ? [.init(color: .clear, location: 0), .init(color: .black, location: 0.07), .init(color: .black, location: 0.93), .init(color: .black.opacity(0.5), location: 0.965), .init(color: .clear, location: 1)]
+            : [.init(color: .black, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.55), .init(color: .black.opacity(0.45), location: 0.8), .init(color: .clear, location: 1)],
+            startPoint: .leading, endPoint: .trailing)
+        return ZStack(alignment: .leading) {
             Color.black
             if let b = backdrop.image {
                 Image(nsImage: b).resizable().interpolation(.high).scaledToFill()
@@ -147,13 +171,11 @@ struct FullscreenPlayerView: View {
             if let a = p.artwork {
                 Image(nsImage: a).resizable().interpolation(.high).scaledToFill()
                     .frame(width: h * 1.02, height: h).clipped()
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
-                                                 .init(color: .black.opacity(0.45), location: 0.8), .init(color: .clear, location: 1)],
-                                         startPoint: .leading, endPoint: .trailing))
+                    .mask(fade).offset(x: x)
                     .id(ObjectIdentifier(a)).transition(.opacity)
             }
             if let f = motion.file, p.hasTrack {
-                MotionCoverView(file: f, playing: p.isPlaying || CommandLine.arguments.contains("--motion-album")).frame(width: h * 1.02, height: h).id(f).transition(.opacity)
+                MotionCoverView(file: f, playing: p.isPlaying || CommandLine.arguments.contains("--motion-album"), centered: centered).frame(width: h * 1.02, height: h).offset(x: x).id(f).transition(.opacity)
                 // o desenho muda o tempo todo atrás dos controles
                 LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.62), location: 0.78)], startPoint: .top, endPoint: .bottom)
             }
@@ -161,7 +183,7 @@ struct FullscreenPlayerView: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.25),
                                    .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.72), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-            LinearGradient(colors: [.clear, .black.opacity(0.42)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .trailing)
+            LinearGradient(colors: [.clear, .black.opacity(0.42)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .trailing).opacity(centered ? 0 : 1)
         }
         .animation(.easeInOut(duration: 0.6), value: p.artwork)
     }

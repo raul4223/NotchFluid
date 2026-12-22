@@ -25,6 +25,7 @@ final class LyricsService: ObservableObject {
         guard !title.isEmpty, Prefs.shared.onlineLyrics else { loading = false; set([], false); return }
         if let c = cache[key] { set(c.0, c.1); return }
         set([], false)
+        if CommandLine.arguments.contains("--no-lyrics") { return }      // teste: música sem letra
         loading = true
         fetchExact(title: title, artist: artist, album: album, duration: duration) { [weak self] res in
             if let res { self?.finish(key, res); return }
