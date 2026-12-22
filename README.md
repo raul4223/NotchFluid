@@ -109,6 +109,17 @@ Para publicar uma versão nova (precisa do `gh` logado):
 ./release.sh 1.2 "O que mudou"
 ```
 
+## Licença
+
+O código é aberto sob a [Apache 2.0](LICENSE): pode usar, modificar e distribuir, inclusive comercialmente. Ao distribuir o NotchFluid ou algo baseado nele, mantenha os avisos de direitos autorais e o crédito que está no arquivo [`NOTICE`](NOTICE).
+
+Ficam fora da licença:
+
+- o nome NotchFluid, o ícone do app e o desenho do mascote (`Resources/AppIcon`, `docs/icone.png` e `Sources/NotchFluid/Design/Mascot.swift`), que são reservados ao autor. Versões modificadas devem usar nome, ícone e mascote próprios;
+- os logos e as marcas de terceiros (como os de `Resources/agents`), que pertencem aos seus donos.
+
+*The code is licensed under Apache 2.0; keep the copyright notices and the credit in `NOTICE` when you redistribute it. The NotchFluid name, app icon and mascot artwork are reserved, and third-party logos belong to their owners.*
+
 ---
 
 <sub>\* O NotchFluid é um projeto independente e não tem parceria, patrocínio nem vínculo com nenhuma marca. Os agentes, apps, aparelhos e logos que aparecem no app e nas imagens servem somente para demonstrar e identificar as funcionalidades. Todas as marcas pertencem aos seus respectivos donos.</sub>

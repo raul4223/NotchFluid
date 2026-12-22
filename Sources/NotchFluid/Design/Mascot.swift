@@ -1,3 +1,4 @@
+// O desenho do mascote é reservado ao autor e fica fora da licença Apache 2.0 do projeto (ver "Licença" no README).
 import SwiftUI
 
 /// A gota do NotchFluid: vidro que escorre do notch, com dois olhos e um sorriso (a mesma do ícone do app).
