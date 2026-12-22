@@ -108,3 +108,9 @@ Para publicar uma versão nova (precisa do `gh` logado):
 ```bash
 ./release.sh 1.2 "O que mudou"
 ```
+
+---
+
+<sub>\* O NotchFluid é um projeto independente e não tem parceria, patrocínio nem vínculo com nenhuma marca. Os agentes, apps, aparelhos e logos que aparecem no app e nas imagens servem somente para demonstrar e identificar as funcionalidades. Todas as marcas pertencem aos seus respectivos donos.</sub>
+
+<sub>\* NotchFluid is an independent project and is not affiliated with, sponsored by or endorsed by any brand. The agents, apps, devices and logos shown in the app and images are there only to demonstrate and identify its features. All trademarks belong to their respective owners.</sub>
