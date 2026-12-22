@@ -122,9 +122,10 @@ private struct LookStep: View {
 /// Miniatura de cada estilo de vidro sobre um fundo colorido.
 struct GlassSample: View {
     let style: GlassStyle
+    var wall = [Color(red: 0.25, green: 0.45, blue: 1), Color(red: 0.75, green: 0.35, blue: 0.9), Color(red: 1, green: 0.6, blue: 0.4)]
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(red: 0.25, green: 0.45, blue: 1), Color(red: 0.75, green: 0.35, blue: 0.9), Color(red: 1, green: 0.6, blue: 0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: wall, startPoint: .topLeading, endPoint: .bottomTrailing)
             UnevenRoundedRectangle(bottomLeadingRadius: 13, bottomTrailingRadius: 13, style: .continuous)
                 .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)).padding(.horizontal, 13).padding(.bottom, 10)
         }

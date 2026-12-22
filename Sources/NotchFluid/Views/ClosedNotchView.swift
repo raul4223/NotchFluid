@@ -62,7 +62,7 @@ struct ClosedNotchView: View {
                 } else if let ic = player.sourceIcon {
                     Image(nsImage: ic).resizable().scaledToFit()
                 } else {
-                    Image(systemName: "music.note").foregroundStyle(.white.opacity(0.8)).background(Color.white.opacity(0.1))
+                    NotchIcon("music.note").foregroundStyle(.white.opacity(0.8)).background(Color.white.opacity(0.1))
                 }
             }
             .frame(width: video ? 30 : 20, height: 20)
@@ -209,7 +209,7 @@ struct WingChooser: View {
                 Group {
                     if let art = player.artwork { Image(nsImage: art).resizable().scaledToFill() }
                     else if let ic = player.sourceIcon { Image(nsImage: ic).resizable().scaledToFit() }
-                    else { Image(systemName: "music.note").foregroundStyle(.white) }
+                    else { NotchIcon("music.note").foregroundStyle(.white) }
                 }
                 .frame(width: 22, height: 16).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 Text(player.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.9))

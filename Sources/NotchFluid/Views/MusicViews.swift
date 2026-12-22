@@ -84,7 +84,7 @@ struct ArtworkView: View {
     var body: some View {
         if let art = p.artwork { Image(nsImage: art).resizable().scaledToFill() }
         else if let ic = p.sourceIcon, p.hasTrack { Image(nsImage: ic).resizable().scaledToFit().padding(20) }
-        else { Image(systemName: "music.note").font(.system(size: 34)).foregroundStyle(.white.opacity(0.45)) }
+        else { NotchIcon("music.note", size: 34).foregroundStyle(.white.opacity(0.45)) }
     }
 }
 
@@ -302,7 +302,7 @@ private struct QueueRow: View {
         HStack(spacing: large ? 12 : 8) {
             Group {
                 if let a = item.artwork ?? cover { Image(nsImage: a).resizable().scaledToFill() }
-                else { Image(systemName: "music.note").font(.system(size: s * 0.4)).foregroundStyle(.white.opacity(0.5)) }
+                else { NotchIcon("music.note", size: s * 0.4).foregroundStyle(.white.opacity(0.5)) }
             }
             .frame(width: s, height: s).background(.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: s * 0.2, style: .continuous))

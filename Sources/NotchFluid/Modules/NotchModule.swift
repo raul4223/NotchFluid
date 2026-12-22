@@ -132,8 +132,7 @@ private struct ModuleTile: View {
     var body: some View {
         Button(action: open) {
             VStack(spacing: 5) {
-                Image(systemName: module.icon)
-                    .font(.system(size: 21, weight: .medium))
+                NotchIcon(module.icon, size: 21, weight: .medium)
                     .foregroundStyle(module.color)
                     .frame(height: 24)
                 Text(module.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)

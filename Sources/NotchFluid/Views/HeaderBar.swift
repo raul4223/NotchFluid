@@ -47,7 +47,7 @@ struct HeaderBar: View {
                         Group {
                             if let art = player.artwork { Image(nsImage: art).resizable().scaledToFill() }
                             else if let ic = player.sourceIcon { Image(nsImage: ic).resizable().scaledToFit() }
-                            else { Image(systemName: "music.note").foregroundStyle(.white.opacity(0.8)) }
+                            else { NotchIcon("music.note").foregroundStyle(.white.opacity(0.8)) }
                         }
                         .frame(width: player.isVideo ? 30 : 22, height: 22)
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -63,8 +63,7 @@ struct HeaderBar: View {
                     .layoutPriority(-1)
                     .help("\(player.title) – \(player.artist)")
                 } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 12, weight: .semibold))
+                    NotchIcon("music.note", size: 12)
                         .foregroundStyle(.gray)
                         .frame(width: 22)
                         .help(L("Nada tocando"))
@@ -98,8 +97,8 @@ struct HeaderBar: View {
         let m = NotchModule(rawValue: t.rawValue) ?? .home
         // aba selecionada mostra ícone + nome; as outras só o ícone (cabe ao lado do notch físico)
         return Group {
-            if vm.tab == t { Label(m.title, systemImage: m.icon) }
-            else { Image(systemName: m.icon).help(m.title) }
+            if vm.tab == t { Label { Text(m.title) } icon: { NotchIcon(m.icon, size: 13, weight: .semibold) } }
+            else { NotchIcon(m.icon, size: 13, weight: .semibold).help(m.title) }
         }
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(vm.tab == t ? Color.nfBlue : .white.opacity(0.7))

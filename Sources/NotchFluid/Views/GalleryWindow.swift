@@ -239,7 +239,7 @@ struct GalleryView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
                                 ForEach(m.2) { w in
-                                    Image(systemName: w.icon).font(.system(size: 17)).foregroundStyle(w.color).frame(maxWidth: .infinity).frame(height: 58)
+                                    NotchIcon(w.icon, size: 17).foregroundStyle(w.color).frame(maxWidth: .infinity).frame(height: 58)
                                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.08)))
                                 }
                             }
@@ -294,7 +294,7 @@ private struct CatalogCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
-                Image(systemName: widget.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(widget.color).frame(width: 30, height: 30)
+                NotchIcon(widget.icon, size: 14, weight: .semibold).foregroundStyle(widget.color).frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.55)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(widget.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)

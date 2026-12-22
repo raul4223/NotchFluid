@@ -24,7 +24,7 @@ struct ModuleTitle: View {
     var trailing: AnyView? = nil
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: module.icon).foregroundStyle(module.color)
+            NotchIcon(module.icon, size: 12, weight: .semibold).foregroundStyle(module.color)
             Text(module.title).foregroundStyle(.white)
             Spacer()
             if let trailing { trailing }

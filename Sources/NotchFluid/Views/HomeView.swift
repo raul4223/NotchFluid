@@ -85,7 +85,7 @@ struct CardTitle: View {
     var trailing: String? = nil
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: widget.icon).foregroundStyle(widget.color)
+            NotchIcon(widget.icon, size: 11, weight: .semibold).foregroundStyle(widget.color)
             Text(widget.title).foregroundStyle(.white.opacity(0.85))
             Spacer(minLength: 0)
             if let trailing { Text(trailing).foregroundStyle(.white.opacity(0.45)) }
@@ -106,7 +106,7 @@ struct HomeMediaCard: View {
                 Group {
                     if let art = p.artwork { Image(nsImage: art).resizable().scaledToFill() }
                     else if let ic = p.sourceIcon { Image(nsImage: ic).resizable().scaledToFit().padding(12) }
-                    else { Image(systemName: "music.note").font(.system(size: 26)).foregroundStyle(.white.opacity(0.5)) }
+                    else { NotchIcon("music.note", size: 26).foregroundStyle(.white.opacity(0.5)) }
                 }
                 .frame(width: p.isVideo ? 104 : 76, height: 76)
                 .background(Color.white.opacity(0.05))
