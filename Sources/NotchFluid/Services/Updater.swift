@@ -90,7 +90,7 @@ final class Updater: ObservableObject {
                 status = userInitiated ? .upToDate : .idle; return   // ainda sem releases publicados
             }
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
-                throw NSError(domain: "Updater", code: 1, userInfo: [NSLocalizedDescriptionKey: "GitHub respondeu com erro"])
+                throw NSError(domain: "Updater", code: 1, userInfo: [NSLocalizedDescriptionKey: L("GitHub respondeu com erro")])
             }
             let rel = try JSONDecoder().decode(Release.self, from: data)
             lastChecked = Date()
@@ -110,7 +110,7 @@ final class Updater: ObservableObject {
             if !userInitiated && autoInstall { installWhenIdle() }
         } catch {
             log("falha ao verificar: \(error.localizedDescription)")
-            status = userInitiated ? .failed("Não consegui verificar: \(error.localizedDescription)") : .idle
+            status = userInitiated ? .failed(L("Não consegui verificar: \(error.localizedDescription)")) : .idle
         }
     }
 
@@ -139,11 +139,11 @@ final class Updater: ObservableObject {
 
         // Antes de baixar: dá para trocar o app onde ele está?
         if target.path.contains("/AppTranslocation/") {
-            fail("O macOS está rodando o app de um local temporário (quarentena). Mova o NotchFluid para Aplicativos e rode o comando xattr do README.")
+            fail(L("O macOS está rodando o app de um local temporário (quarentena). Mova o NotchFluid para Aplicativos e rode o comando xattr do README."))
             return
         }
         guard fm.isWritableFile(atPath: folder.path) else {
-            fail("Sem permissão para trocar o app em \(folder.path). Mova o NotchFluid para Aplicativos.")
+            fail(L("Sem permissão para trocar o app em \(folder.path). Mova o NotchFluid para Aplicativos."))
             return
         }
 
@@ -153,7 +153,7 @@ final class Updater: ObservableObject {
             let work = fm.temporaryDirectory.appendingPathComponent("NotchFluidUpdate-\(UUID().uuidString)")
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
             let (tmp, resp) = try await URLSession.shared.download(from: latest.asset)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw err("Falha ao baixar a atualização") }
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw err(L("Falha ao baixar a atualização")) }
             let zip = work.appendingPathComponent("update.zip")
             try fm.moveItem(at: tmp, to: zip)
 
@@ -166,7 +166,7 @@ final class Updater: ObservableObject {
                   b.bundleIdentifier == Bundle.main.bundleIdentifier,
                   let v = b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                   Self.isNewer(v, than: Self.currentVersion) else {
-                throw err("O pacote baixado não é uma versão válida do NotchFluid")
+                throw err(L("O pacote baixado não é uma versão válida do NotchFluid"))
             }
 
             // Script que espera este processo sair, troca o app e reabre. Roda numa sessão própria
@@ -227,7 +227,7 @@ final class Updater: ObservableObject {
         defer { argv.forEach { free($0) } }
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, exe, &fa, &attr, argv, environ)
-        if rc != 0 { throw err("Não consegui iniciar a instalação (erro \(rc))") }
+        if rc != 0 { throw err(L("Não consegui iniciar a instalação (erro \(rc))")) }
     }
 
     // MARK: registro
@@ -259,7 +259,7 @@ final class Updater: ObservableObject {
         p.arguments = args
         try p.run()
         p.waitUntilExit()
-        if p.terminationStatus != 0 { throw err("Falha ao descompactar a atualização") }
+        if p.terminationStatus != 0 { throw err(L("Falha ao descompactar a atualização")) }
     }
 
     /// Compara versões numéricas "1.2.10" > "1.2.9".

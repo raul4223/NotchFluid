@@ -10,7 +10,7 @@ struct CalEntry: Identifiable, Equatable {
     let color: Color
     var reminder = false
     var timeText: String {
-        if allDay { return "Dia inteiro" }
+        if allDay { return L("Dia inteiro") }
         let s = start.formatted(date: .omitted, time: .shortened)
         return reminder ? s : "\(s) – \(end.formatted(date: .omitted, time: .shortened))"
     }
@@ -87,7 +87,7 @@ final class CalendarModel: ObservableObject {
             if !show.isEmpty {
                 let pred = self.store.predicateForEvents(withStart: near ? from : m.start, end: near ? to : m.end, calendars: show)
                 for e in self.store.events(matching: pred) {
-                    let c = CalEntry(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? "Sem título",
+                    let c = CalEntry(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? L("Sem título"),
                                      start: e.startDate, end: e.endDate, allDay: e.isAllDay, color: Color(cgColor: e.calendar.cgColor))
                     var d = self.cal.startOfDay(for: max(e.startDate, from))
                     let last = min(e.endDate, to)
@@ -110,7 +110,7 @@ final class CalendarModel: ObservableObject {
             self.store.fetchReminders(matching: rp) { rs in
                 publish((rs ?? []).compactMap { r in
                     guard let c = r.dueDateComponents, let d = self.cal.date(from: c) else { return nil }
-                    return CalEntry(id: r.calendarItemIdentifier, title: r.title ?? "Lembrete", start: d, end: d,
+                    return CalEntry(id: r.calendarItemIdentifier, title: r.title ?? L("Lembrete"), start: d, end: d,
                                     allDay: c.hour == nil, color: Color(cgColor: r.calendar.cgColor), reminder: true)
                 })
             }
@@ -128,7 +128,7 @@ final class CalendarModel: ObservableObject {
     }
     /// Cria um evento no calendário padrão. Devolve a mensagem de erro, se houver.
     func create(title: String, start: Date, minutes: Int?) -> String? {
-        guard let c = store.defaultCalendarForNewEvents else { return "Nenhum calendário aceita novos eventos." }
+        guard let c = store.defaultCalendarForNewEvents else { return L("Nenhum calendário aceita novos eventos.") }
         let e = EKEvent(eventStore: store)
         e.title = title; e.calendar = c
         if let minutes { e.startDate = start; e.endDate = start.addingTimeInterval(Double(minutes) * 60) }
@@ -148,8 +148,8 @@ final class CalendarModel: ObservableObject {
             return (d, CalEntry(id: "\(day)\(t)", title: t, start: s, end: s.addingTimeInterval(len * 3600), allDay: false, color: c, reminder: r))
         }
         let v = Color(red: 0.55, green: 0.5, blue: 1), b = Color(red: 0.2, green: 0.62, blue: 1), o = Color(red: 1, green: 0.66, blue: 0.2), g = Color(red: 0.3, green: 0.85, blue: 0.5)
-        let l = [e(0, "Reunião de design", 15, 0.75, v), e(0, "Revisão do lançamento", 16, 1, b), e(0, "Enviar proposta", 17.5, 0, o, true), e(0, "Jantar com a Ana", 19, 1.5, o),
-                 e(1, "Academia", 7, 1, g), e(1, "Dentista", 14, 1, b), e(2, "Almoço em família", 12.5, 2, o), e(3, "Voo para Recife", 9, 3, v), e(-2, "Planejamento", 10, 1, g), e(6, "Aniversário do João", 18, 3, o), e(8, "Retro do time", 15, 1, v)]
+        let l = [e(0, L("Reunião de design"), 15, 0.75, v), e(0, L("Revisão do lançamento"), 16, 1, b), e(0, L("Enviar proposta"), 17.5, 0, o, true), e(0, L("Jantar com a Ana"), 19, 1.5, o),
+                 e(1, L("Academia"), 7, 1, g), e(1, L("Dentista"), 14, 1, b), e(2, L("Almoço em família"), 12.5, 2, o), e(3, L("Voo para Recife"), 9, 3, v), e(-2, L("Planejamento"), 10, 1, g), e(6, L("Aniversário do João"), 18, 3, o), e(8, L("Retro do time"), 15, 1, v)]
         return Dictionary(grouping: l, by: \.0).mapValues { $0.map(\.1).sorted { $0.start < $1.start } }
     }
 }

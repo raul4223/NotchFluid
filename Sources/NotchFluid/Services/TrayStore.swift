@@ -20,7 +20,7 @@ final class TrayStore: ObservableObject {
             save()
             let names = urls.map(\.lastPathComponent)
             NotificationLog.shared.add(icon: "tray.and.arrow.down.fill", color: "5AA6FF",
-                                       title: names.count == 1 ? "Arquivo na Bandeja" : "\(names.count) arquivos na Bandeja",
+                                       title: names.count == 1 ? L("Arquivo na Bandeja") : L("\(names.count) arquivos na Bandeja"),
                                        subtitle: names.prefix(3).joined(separator: ", "))
         }
     }

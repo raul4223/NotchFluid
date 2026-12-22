@@ -96,16 +96,16 @@ struct SystemModule: View {
     var body: some View {
         HStack(spacing: 12) {
             gauge("CPU", s.cpu, String(format: "%.0f%%", s.cpu * 100), Color(red: 0.4, green: 0.8, blue: 1))
-            gauge("Memória", s.memory, String(format: "%.1f GB", s.memoryUsedGB), Color(red: 0.75, green: 0.55, blue: 1))
+            gauge(L("Memória"), s.memory, String(format: "%.1f GB", s.memoryUsedGB), Color(red: 0.75, green: 0.55, blue: 1))
             if let b = s.battery {
-                gauge(s.charging ? "Bateria ⚡︎" : "Bateria", b, String(format: "%.0f%%", b * 100),
+                gauge(s.charging ? L("Bateria ⚡︎") : L("Bateria"), b, String(format: "%.0f%%", b * 100),
                       b < 0.2 ? .red : Color(red: 0.35, green: 0.9, blue: 0.5))
             }
-            gauge("Disco livre", s.diskFree, String(format: "%.0f GB", s.diskFreeGB), Color(red: 1, green: 0.75, blue: 0.3))
+            gauge(L("Disco livre"), s.diskFree, String(format: "%.0f GB", s.diskFreeGB), Color(red: 1, green: 0.75, blue: 0.3))
             VStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath").font(.system(size: 22)).foregroundStyle(.white.opacity(0.8))
                 Text(uptime(s.uptime)).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                Text("Ligado há").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                Text(L("Ligado há")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard()
         }
@@ -143,13 +143,13 @@ struct NotificationsModule: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ModuleTitle(module: .notifications, trailing: log.items.isEmpty ? nil : AnyView(
-                Button("Limpar") { log.clear() }.buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
+                Button(L("Limpar")) { log.clear() }.buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.6))))
             if log.items.isEmpty {
                 Spacer()
                 VStack(spacing: 6) {
                     Image(systemName: "bell.slash").font(.system(size: 26)).foregroundStyle(.white.opacity(0.4))
-                    Text("Sem notificações. Agentes, timer e Bandeja aparecem aqui.")
+                    Text(L("Sem notificações. Agentes, timer e Bandeja aparecem aqui."))
                         .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
                 }
                 .frame(maxWidth: .infinity)
@@ -207,11 +207,11 @@ struct DownloadsModule: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ModuleTitle(module: .downloads, trailing: AnyView(
-                Button("Abrir pasta") { NSWorkspace.shared.open(store.folder) }.buttonStyle(.plain)
+                Button(L("Abrir pasta")) { NSWorkspace.shared.open(store.folder) }.buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))))
             if store.files.isEmpty {
                 Spacer()
-                Text("Nenhum download recente").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                Text(L("Nenhum download recente")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity)
                 Spacer()
             } else {
@@ -238,19 +238,19 @@ struct AgentsModule: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 ModuleTitle(module: .agents)
-                if agents.running.isEmpty { empty("Nenhum agente trabalhando agora") }
+                if agents.running.isEmpty { empty(L("Nenhum agente trabalhando agora")) }
                 else { ScrollView { VStack(spacing: 6) { ForEach(agents.running) { AgentRow(session: $0) } } }.scrollIndicators(.never) }
                 Spacer(minLength: 0)
             }
             .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard(glow: true)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Terminaram").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-                if agents.recent.isEmpty { empty("Quando um agente terminar, responda a ele por aqui") }
+                Text(L("Terminaram")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                if agents.recent.isEmpty { empty(L("Quando um agente terminar, responda a ele por aqui")) }
                 else { ScrollView { VStack(spacing: 5) { ForEach(agents.recent, id: \.session?.id) { f in if let s = f.session { AgentRow(session: s, finish: f) } } } }.scrollIndicators(.never) }
                 Spacer(minLength: 0)
                 if !prefs.agentReply {
-                    Button { SettingsWindow.shared.show(.agents) } label: { Label("Ativar respostas pelo notch", systemImage: "arrowshape.turn.up.left.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.nfBlue) }.buttonStyle(.plain)
+                    Button { SettingsWindow.shared.show(.agents) } label: { Label(L("Ativar respostas pelo notch"), systemImage: "arrowshape.turn.up.left.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.nfBlue) }.buttonStyle(.plain)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).widgetCard(glow: true)
@@ -276,7 +276,7 @@ struct ObserveModule: View {
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "eye").font(.system(size: 34))
-                            Text("Toque para se ver").font(.system(size: 12, weight: .semibold))
+                            Text(L("Toque para se ver")).font(.system(size: 12, weight: .semibold))
                         }
                         .foregroundStyle(.white.opacity(0.85))
                     }
@@ -287,9 +287,9 @@ struct ObserveModule: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             VStack(alignment: .leading, spacing: 6) {
-                Text("Observar").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
-                Text(cam.denied ? "Permita a câmera em Ajustes do Sistema › Privacidade."
-                                : "Confira o cabelo antes da chamada. A câmera desliga ao fechar o notch.")
+                Text(L("Observar")).font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                Text(cam.denied ? L("Permita a câmera em Ajustes do Sistema › Privacidade.")
+                                : L("Confira o cabelo antes da chamada. A câmera desliga ao fechar o notch."))
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).frame(width: 240, alignment: .leading)
             }
             Spacer()

@@ -76,7 +76,7 @@ struct TimerWidget: View {
     private var modeSwitch: some View {
         HStack(spacing: 0) {
             seg("timer", "Timer")
-            seg("stopwatch", "Cronômetro")
+            seg("stopwatch", L("Cronômetro"))
         }
         .padding(2)
         .background(Capsule().fill(.white.opacity(0.08)))
@@ -123,7 +123,7 @@ private struct TimerDigits: View {
         .font(.system(size: size, weight: .thin))
         .monospacedDigit()
         .lineLimit(1).minimumScaleFactor(0.5)
-        .help("Role sobre as horas, os minutos ou os segundos para ajustar")
+        .help(L("Role sobre as horas, os minutos ou os segundos para ajustar"))
     }
 
     private var colon: some View {
@@ -206,12 +206,12 @@ private struct TimerFace: View {
     }
 
     private var cancelButton: some View {
-        ClockButton(title: "Cancelar", color: .white, enabled: t.remaining > 0 || t.total > 0, size: wide ? 60 : 50) {
+        ClockButton(title: L("Cancelar"), color: .white, enabled: t.remaining > 0 || t.total > 0, size: wide ? 60 : 50) {
             withAnimation(Anim.tab) { t.reset() }
         }
     }
     private var startButton: some View {
-        ClockButton(title: t.isRunning ? "Pausar" : (t.total > 0 ? "Retomar" : "Iniciar"),
+        ClockButton(title: t.isRunning ? L("Pausar") : (t.total > 0 ? L("Retomar") : L("Iniciar")),
                     color: t.isRunning ? ClockColors.orange : ClockColors.green,
                     enabled: t.remaining > 0, size: wide ? 60 : 50) {
             Haptics.tap(); t.toggle()
@@ -300,12 +300,12 @@ private struct StopwatchFace: View {
 
     private func buttons(_ size: CGFloat) -> some View {
         HStack {
-            ClockButton(title: s.isRunning ? "Volta" : "Zerar", color: .white,
+            ClockButton(title: s.isRunning ? L("Volta") : L("Zerar"), color: .white,
                         enabled: s.isRunning || s.hasTime, size: size) {
                 withAnimation(Anim.tab) { s.isRunning ? s.lap() : s.reset() }
             }
             Spacer()
-            ClockButton(title: s.isRunning ? "Parar" : "Iniciar",
+            ClockButton(title: s.isRunning ? L("Parar") : L("Iniciar"),
                         color: s.isRunning ? ClockColors.red : ClockColors.green, enabled: true, size: size) {
                 Haptics.tap(); s.toggle()
             }
@@ -317,7 +317,7 @@ private struct StopwatchFace: View {
         VStack(spacing: 3) {
             ForEach(Array(s.laps.prefix(n).enumerated()), id: \.offset) { i, lap in
                 HStack {
-                    Text("Volta \(s.laps.count - i)")
+                    Text(L("Volta \(s.laps.count - i)"))
                     Spacer()
                     Text(StopwatchModel.format(lap)).monospacedDigit()
                 }

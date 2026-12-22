@@ -88,7 +88,7 @@ private final class Backdrop: ObservableObject {
 struct FullscreenPlayerView: View {
     enum Side: String, CaseIterable { case lyrics, queue, output, artist
         var icon: String { switch self { case .lyrics: "quote.bubble"; case .queue: "list.bullet"; case .output: "airplay.audio"; case .artist: "music.microphone" } }
-        var title: String { switch self { case .lyrics: "Letra"; case .queue: "A seguir"; case .output: "Saída de som"; case .artist: "Artista" } }
+        var title: String { switch self { case .lyrics: L("Letra"); case .queue: L("A seguir"); case .output: L("Saída de som"); case .artist: L("Artista") } }
     }
     @ObservedObject private var p = NowPlayingService.shared
     @ObservedObject private var out = AudioOutput.shared
@@ -118,7 +118,7 @@ struct FullscreenPlayerView: View {
                         .transition(.opacity.combined(with: .offset(x: 24)))
                 }
                 HStack {
-                    round("arrow.down.right.and.arrow.up.left", "Sair da tela cheia (Esc)") { FullscreenPlayer.shared.hide() }
+                    round("arrow.down.right.and.arrow.up.left", L("Sair da tela cheia (Esc)")) { FullscreenPlayer.shared.hide() }
                     Spacer()
                     tabs
                 }
@@ -170,14 +170,14 @@ struct FullscreenPlayerView: View {
         HStack(spacing: 12) {
             Image(systemName: "sparkles.rectangle.stack").font(.system(size: 17))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Usar capas animadas?").font(.system(size: 13, weight: .semibold))
-                Text("Vêm do Apple Music e servem para qualquer player.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
+                Text(L("Usar capas animadas?")).font(.system(size: 13, weight: .semibold))
+                Text(L("Vêm do Apple Music e servem para qualquer player.")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
             }
             Button { withAnimation(Anim.tab) { prefs.motionCover = true } } label: {
-                Text("Ativar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.white))
+                Text(L("Ativar")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.white))
             }
             Button { withAnimation(Anim.tab) { prefs.motionAsked = true } } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 22, height: 22).contentShape(Rectangle()) }
-                .accessibilityLabel("Agora não")
+                .accessibilityLabel(L("Agora não"))
         }
         .buttonStyle(.plain).foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -187,20 +187,20 @@ struct FullscreenPlayerView: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 4) {
-                Marquee(text: p.hasTrack ? p.title : "Nada tocando", size: 28, weight: .bold, color: .white)
-                Marquee(text: p.hasTrack ? p.artist : "Dê play em qualquer app", size: 21, weight: .regular, color: .white.withAlphaComponent(0.7))
+                Marquee(text: p.hasTrack ? p.title : L("Nada tocando"), size: 28, weight: .bold, color: .white)
+                Marquee(text: p.hasTrack ? p.artist : L("Dê play em qualquer app"), size: 21, weight: .regular, color: .white.withAlphaComponent(0.7))
             }
             SeekBar(height: 7, timesBelow: true, fontSize: 13)
             HStack {
-                plain("shuffle", 19, 0.75, "Aleatório") { p.send("shuffle") }
+                plain("shuffle", 19, 0.75, L("Aleatório")) { p.send("shuffle") }
                 Spacer()
-                plain("backward.fill", 34, 1, "Anterior") { p.send("previous") }
+                plain("backward.fill", 34, 1, L("Anterior")) { p.send("previous") }
                 Spacer()
-                plain(p.isPlaying ? "pause.fill" : "play.fill", 50, 1, p.isPlaying ? "Pausar" : "Tocar") { p.send("toggle") }.frame(width: 64)
+                plain(p.isPlaying ? "pause.fill" : "play.fill", 50, 1, p.isPlaying ? L("Pausar") : L("Tocar")) { p.send("toggle") }.frame(width: 64)
                 Spacer()
-                plain("forward.fill", 34, 1, "Próxima") { p.send("next") }
+                plain("forward.fill", 34, 1, L("Próxima")) { p.send("next") }
                 Spacer()
-                plain("repeat", 19, 0.75, "Repetir") { p.send("repeat") }
+                plain("repeat", 19, 0.75, L("Repetir")) { p.send("repeat") }
             }
             .frame(height: 60)
             .disabled(!p.hasTrack).opacity(p.hasTrack ? 1 : 0.4)
@@ -228,8 +228,8 @@ struct FullscreenPlayerView: View {
     @ViewBuilder private func sidePanel(_ s: Side) -> some View {
         switch s {
         case .lyrics: BigLyrics()
-        case .queue: card("A seguir") { QueueList(large: true) }
-        case .output: card("Saída de som") { OutputList(large: true) }
+        case .queue: card(L("A seguir")) { QueueList(large: true) }
+        case .output: card(L("Saída de som")) { OutputList(large: true) }
         case .artist: ArtistPanel()
         }
     }
@@ -300,7 +300,7 @@ private struct BigLyrics: View {
     @ObservedObject private var prefs = Prefs.shared
     var body: some View {
         if !lyrics.available {
-            PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? "A busca de letras está desligada em Ajustes › Privacidade." : (lyrics.loading ? "Procurando a letra…" : "Sem letra para esta música."), size: 16)
+            PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? L("A busca de letras está desligada em Ajustes › Privacidade.") : (lyrics.loading ? L("Procurando a letra…") : L("Sem letra para esta música.")), size: 16)
         } else if lyrics.synced {
             TimelineView(.periodic(from: .now, by: p.isPlaying ? 0.2 : 3600)) { c in
                 Lines(lines: lyrics.lines, current: lyrics.index(at: p.position(at: c.date) + 0.15) ?? -1).equatable()
@@ -356,16 +356,16 @@ private struct ArtistPanel: View {
             if !prefs.onlineArtist {
                 VStack(spacing: 14) {
                     Image(systemName: "music.microphone").font(.system(size: 34)).foregroundStyle(.white.opacity(0.6))
-                    Text("Sobre o artista").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                    Text("Para mostrar músicas e álbuns, o NotchFluid pergunta à busca pública do iTunes. Só o nome do artista é enviado.")
+                    Text(L("Sobre o artista")).font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                    Text(L("Para mostrar músicas e álbuns, o NotchFluid pergunta à busca pública do iTunes. Só o nome do artista é enviado."))
                         .font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
                     GlassCapsuleButton(tint: .white.opacity(0.25)) { prefs.onlineArtist = true; s.load(p.artist) } label: {
-                        Text("Ativar").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 24).padding(.vertical, 9)
+                        Text(L("Ativar")).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 24).padding(.vertical, 9)
                     }
                 }
                 .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if s.loading { ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else if s.songs.isEmpty { PanelEmpty(icon: "music.microphone", text: "Nada encontrado sobre \(p.artist.isEmpty ? "este artista" : p.artist).", size: 15) }
+            else if s.songs.isEmpty { PanelEmpty(icon: "music.microphone", text: L("Nada encontrado sobre \(p.artist.isEmpty ? L("este artista") : p.artist)."), size: 15) }
             else { list }
         }
         .background(PanelBack())
@@ -380,7 +380,7 @@ private struct ArtistPanel: View {
                     Text(s.genre).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
-                Text("Mais ouvidas").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                Text(L("Mais ouvidas")).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                 ForEach(s.songs) { i in
                     Button { open(i) } label: {
                         HStack(spacing: 12) {
@@ -395,10 +395,10 @@ private struct ArtistPanel: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).help("Abrir no Apple Music")
+                    .buttonStyle(.plain).help(L("Abrir no Apple Music"))
                 }
                 if !s.albums.isEmpty {
-                    Text("Álbuns").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(.top, 4)
+                    Text(L("Álbuns")).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(.top, 4)
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(s.albums) { a in

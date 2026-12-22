@@ -63,7 +63,7 @@ final class SpotifyConnect: ObservableObject {
 
     func connect() {
         let id = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard id.count == 32, id.allSatisfy(\.isHexDigit) else { state = .failed("O Client ID tem 32 letras e números. Confira se copiou inteiro."); return }
+        guard id.count == 32, id.allSatisfy(\.isHexDigit) else { state = .failed(L("O Client ID tem 32 letras e números. Confira se copiou inteiro.")); return }
         clientID = id
         state = .waiting
         let verifier = Self.random(64), key = Self.random(24)
@@ -72,11 +72,11 @@ final class SpotifyConnect: ObservableObject {
             let par = NWParameters.tcp
             par.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: Self.port)!)       // só este Mac
             par.allowLocalEndpointReuse = true
-            guard let l = try? NWListener(using: par) else { self.fail("A porta \(Self.port) está ocupada por outro app."); return }
+            guard let l = try? NWListener(using: par) else { self.fail(L("A porta \(Self.port) está ocupada por outro app.")); return }
             self.listener = l
             l.newConnectionHandler = { c in self.answer(c, id: id, verifier: verifier, key: key) }
             l.stateUpdateHandler = { s in
-                if case .failed = s { self.fail("A porta \(Self.port) está ocupada por outro app.") }
+                if case .failed = s { self.fail(L("A porta \(Self.port) está ocupada por outro app.")) }
                 if case .ready = s {
                     var u = URLComponents(string: Self.accounts + "/authorize")!
                     let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
@@ -88,7 +88,7 @@ final class SpotifyConnect: ObservableObject {
                 }
             }
             l.start(queue: self.q)
-            self.q.asyncAfter(deadline: .now() + 300) { if self.listener === l { self.fail("O login demorou demais. Tente de novo.") } }
+            self.q.asyncAfter(deadline: .now() + 300) { if self.listener === l { self.fail(L("O login demorou demais. Tente de novo.")) } }
         }
     }
 
@@ -107,12 +107,12 @@ final class SpotifyConnect: ObservableObject {
             let u = part.count > 1 && part[0] == "GET" ? URLComponents(string: "http://127.0.0.1" + part[1]) : nil
             func item(_ n: String) -> String? { u?.queryItems?.first { $0.name == n }?.value }
             // qualquer página pode bater nesta porta: só vale o pedido com a chave deste login
-            guard u?.path == "/callback", item("state") == key else { self.reply(c, "404 Not Found", "Nada aqui."); return }
+            guard u?.path == "/callback", item("state") == key else { self.reply(c, "404 Not Found", L("Nada aqui.")); return }
             self.listener?.cancel(); self.listener = nil
-            guard let code = item("code") else { self.reply(c, "200 OK", "Login cancelado. Pode fechar esta aba."); self.fail("O login foi cancelado."); return }
+            guard let code = item("code") else { self.reply(c, "200 OK", L("Login cancelado. Pode fechar esta aba.")); self.fail(L("O login foi cancelado.")); return }
             let ok = self.token(["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect, "client_id": id, "code_verifier": verifier])
-            self.reply(c, "200 OK", ok ? "Spotify conectado ao NotchFluid. Pode fechar esta aba." : "Não deu certo. Volte ao NotchFluid e tente de novo.")
-            if ok { DispatchQueue.main.async { self.state = .on; self.problem = nil; self.refresh() } } else { self.fail("O Spotify recusou o login. Confira o Client ID e o endereço de retorno.") }
+            self.reply(c, "200 OK", ok ? L("Spotify conectado ao NotchFluid. Pode fechar esta aba.") : L("Não deu certo. Volte ao NotchFluid e tente de novo."))
+            if ok { DispatchQueue.main.async { self.state = .on; self.problem = nil; self.refresh() } } else { self.fail(L("O Spotify recusou o login. Confira o Client ID e o endereço de retorno.")) }
         }
     }
     private func reply(_ c: NWConnection, _ status: String, _ text: String) {
@@ -200,11 +200,11 @@ final class SpotifyConnect: ObservableObject {
 
     private func report(_ s: Int) {
         let m: String? = switch s {
-        case 401: "O acesso ao Spotify venceu. Conecte de novo em Ajustes › Música."
-        case 403: "O Spotify recusou. Trocar de aparelho exige conta Premium."
-        case 404: "Esse aparelho não está respondendo."
-        case 429: "O Spotify pediu uma pausa. Tente daqui a pouco."
-        default: "Sem resposta do Spotify."
+        case 401: L("O acesso ao Spotify venceu. Conecte de novo em Ajustes › Música.")
+        case 403: L("O Spotify recusou. Trocar de aparelho exige conta Premium.")
+        case 404: L("Esse aparelho não está respondendo.")
+        case 429: L("O Spotify pediu uma pausa. Tente daqui a pouco.")
+        default: L("Sem resposta do Spotify.")
         }
         DispatchQueue.main.async { self.problem = m; if s == 401 { self.state = .off; self.devices = [] } }
     }

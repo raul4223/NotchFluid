@@ -102,7 +102,7 @@ struct LevelHUD: View {
         }
         .frame(height: 22)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(level == .volume ? "Volume" : "Brilho")
+        .accessibilityLabel(level == .volume ? "Volume" : L("Brilho"))
         .accessibilityValue("\(Int((value * 100).rounded()))%")
     }
 }
@@ -123,13 +123,26 @@ private struct DownloadAlert: View {
             GlassCircleButton(systemName: "folder", size: 28) {
                 NSWorkspace.shared.activateFileViewerSelecting([url]); AlertCenter.shared.dismiss()
             }
-            .help("Mostrar no Finder")
+            .help(L("Mostrar no Finder"))
             GlassCircleButton(systemName: "arrow.up.forward", size: 28) { NSWorkspace.shared.open(url); AlertCenter.shared.dismiss() }
-                .help("Abrir")
+                .help(L("Abrir"))
         }
         .contentShape(Rectangle())
         .onTapGesture { NSWorkspace.shared.activateFileViewerSelecting([url]); AlertCenter.shared.dismiss() }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+    }
+}
+
+/// Ícone do próprio app instalado; sem ele, um balão genérico.
+struct AppIcon: View {
+    let bundleID: String
+    var body: some View {
+        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable()
+        } else {
+            Image(systemName: "message.fill").font(.system(size: 18)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Circle().fill(BatteryColor.ok.opacity(0.8)))
+        }
     }
 }
 
@@ -138,55 +151,57 @@ private struct MessageAlert: View {
     @ObservedObject private var center = AlertCenter.shared
     @LState private var text = ""
     @LState private var sending = false
+    @LState private var canReply = true      // o aviso do macOS ainda aceita a resposta
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 11) {
-                appIcon.frame(width: 38, height: 38)
+                AppIcon(bundleID: message.bundleID).frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(message.sender).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                     Text(message.text).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(center.replying ? 1 : 2)
                 }
                 Spacer(minLength: 6)
                 if !center.replying {
-                    GlassCircleButton(systemName: "arrowshape.turn.up.left.fill", size: 28) { reply() }.help("Responder")
+                    GlassCircleButton(systemName: "arrowshape.turn.up.left.fill", size: 28) { reply() }.help(L("Responder"))
                 }
-                GlassCircleButton(systemName: "xmark", size: 28, iconSize: 10) { center.dismiss() }.help("Dispensar")
+                GlassCircleButton(systemName: "xmark", size: 28, iconSize: 10) { center.dismiss() }.help(L("Dispensar"))
             }
             .contentShape(Rectangle())
             .onTapGesture { if !center.replying { MessageBridge.shared.openApp(message.bundleID); center.dismiss() } }
             if center.replying {
                 HStack(spacing: 8) {
-                    TextField("", text: $text, prompt: Text("Responder a \(message.sender)").foregroundStyle(.white.opacity(0.6)))
+                    TextField("", text: $text, prompt: Text(canReply ? L("Responder a \(message.sender)") : L("O aviso já sumiu: vou copiar e abrir a conversa")).foregroundStyle(.white.opacity(0.6)))
                         .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(.white)
                         .focused($focused)
                         .padding(.horizontal, 14).frame(height: 32)
                         .background(Capsule().fill(.white.opacity(0.13)))
                         .onSubmit(send)
-                        .onExitCommand { center.replying = false }
+                        .onExitCommand { center.replying = false; MessageBridge.shared.release(message) }
                     GlassCircleButton(systemName: "arrow.up", size: 32, tint: Color.nfBlue.opacity(0.9), action: send)
                         .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || sending)
-                        .help("Enviar")
+                        .help(L("Enviar"))
                 }
                 .transition(.opacity)
             }
         }
-        .onChange(of: message.id) { _, _ in text = "" }
-    }
-
-    @ViewBuilder private var appIcon: some View {
-        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: message.bundleID) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable()
-        } else {
-            Image(systemName: "message.fill").font(.system(size: 18)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Circle().fill(BatteryColor.ok.opacity(0.8)))
-        }
+        .onChange(of: message.id) { _, _ in text = ""; canReply = true }
+        .onReceive(NotificationCenter.default.publisher(for: MessageBridge.testTap)) { n in if let t = n.object as? String { text = t; send() } else { reply() } }
     }
 
     private func reply() {
         Haptics.tap()
         withAnimation(Anim.peek) { center.replying = true }
+        focusField()
+        MessageBridge.shared.hold(message) { ok, typed in
+            canReply = ok
+            guard center.replying else { return }
+            focusField()                                 // o aviso do macOS pega o teclado ao abrir o campo
+            typed { text = $0 + text }
+        }
+    }
+    private func focusField() {
         NSApp.windows.first { $0 is NotchPanel }?.makeKey()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { focused = true }
     }
@@ -195,13 +210,13 @@ private struct MessageAlert: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !sending else { return }
         sending = true
-        let app = MessageBridge.apps[message.bundleID] ?? "app"
+        let app = MessageBridge.name(message.bundleID)
         MessageBridge.shared.reply(to: message, text: t) { r in
             sending = false; text = ""
             center.dismiss()
             switch r {
-            case .sent: center.show(.info(icon: "checkmark", colorHex: "3DDB6B", title: "Resposta enviada", detail: "\(app) · \(message.sender)"))
-            case .copied: center.show(.info(icon: "doc.on.clipboard", colorHex: "5AA6FF", title: "Texto copiado", detail: "O \(app) não deixou responder daqui. Cole a resposta na conversa."))
+            case .sent: center.show(.info(icon: "checkmark", colorHex: "3DDB6B", title: L("Resposta enviada"), detail: "\(app) · \(message.sender)"))
+            case .copied: center.show(.info(icon: "doc.on.clipboard", colorHex: "5AA6FF", title: L("Texto copiado"), detail: L("O \(app) não deixou responder daqui. A conversa foi aberta: é só colar.")))
             }
         }
     }
@@ -229,9 +244,9 @@ struct AlertPill: View {
         switch a {
         case .level(let l, let v, let m): LevelHUD(level: l, value: v, muted: m).frame(width: 230)
         case .battery(let n, let i, let p, let d, let low, _): line(i, low ? BatteryColor.low : BatteryColor.ok, "\(n) · \(p)%", d)
-        case .download(let u, _): line("arrow.down.circle.fill", .nfBlue, u.lastPathComponent, "Baixado")
+        case .download(let u, _): line("arrow.down.circle.fill", .nfBlue, u.lastPathComponent, L("Baixado"))
         case .message(let m): line("message.fill", BatteryColor.ok, m.sender, m.text)
-        case .ask(let a): line("questionmark.bubble.fill", a.kind.color, "\(a.kind.displayName) quer uma resposta", "Feche o notch para ver")
+        case .ask(let a): line("questionmark.bubble.fill", a.kind.color, L("\(a.kind.displayName) quer uma resposta"), L("Feche o notch para ver"))
         case .info(let i, let h, let t, let d): line(i, Color(hex: h), t, d)
         }
     }

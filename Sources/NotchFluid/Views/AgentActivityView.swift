@@ -66,7 +66,7 @@ struct AgentToastRight: View {
     let finish: AgentFinish
     var body: some View {
         HStack(spacing: 4) {
-            Text("terminou").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+            Text(L("terminou")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
             Text("· \(clock(finish.duration))").font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(.gray)
         }
         .lineLimit(1).fixedSize()

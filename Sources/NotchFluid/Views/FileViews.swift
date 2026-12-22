@@ -87,32 +87,32 @@ struct FileMenu: View {
     let url: URL
     var remove: (() -> Void)? = nil
     var body: some View {
-        Button("Abrir", systemImage: "arrow.up.forward.square") { NSWorkspace.shared.open(url) }
-        Menu("Abrir com", systemImage: "square.grid.2x2") {
+        Button(L("Abrir"), systemImage: "arrow.up.forward.square") { NSWorkspace.shared.open(url) }
+        Menu(L("Abrir com"), systemImage: "square.grid.2x2") {
             let apps = NSWorkspace.shared.urlsForApplications(toOpen: url).prefix(12)
             ForEach(Array(apps), id: \.self) { a in
                 Button { NSWorkspace.shared.open([url], withApplicationAt: a, configuration: .init()) } label: {
                     Label { Text(FileManager.default.displayName(atPath: a.path).replacingOccurrences(of: ".app", with: "")) } icon: { Image(nsImage: icon(a)) }
                 }
             }
-            if apps.isEmpty { Text("Nenhum app encontrado") }
+            if apps.isEmpty { Text(L("Nenhum app encontrado")) }
         }
-        Button("Visualização Rápida", systemImage: "eye") { FilePreview.shared.show(url) }
-        Button("Mostrar no Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        Button(L("Visualização Rápida"), systemImage: "eye") { FilePreview.shared.show(url) }
+        Button(L("Mostrar no Finder"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         Divider()
-        Button("Copiar", systemImage: "doc.on.doc") { NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([url as NSURL]) }
-        Button("Copiar caminho", systemImage: "link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.path, forType: .string) }
-        ShareLink("Compartilhar…", item: url)
+        Button(L("Copiar"), systemImage: "doc.on.doc") { NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([url as NSURL]) }
+        Button(L("Copiar caminho"), systemImage: "link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.path, forType: .string) }
+        ShareLink(L("Compartilhar…"), item: url)
         Button("AirDrop", systemImage: "airplay.audio") { airDrop([url]) }
         Divider()
-        Button("Comprimir em ZIP", systemImage: "archivebox") { FileActions.zip(url) }
+        Button(L("Comprimir em ZIP"), systemImage: "archivebox") { FileActions.zip(url) }
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
-            Menu("Converter imagem", systemImage: "photo") {
+            Menu(L("Converter imagem"), systemImage: "photo") {
                 ForEach([("PNG", UTType.png), ("JPEG", .jpeg), ("HEIC", .heic)], id: \.0) { n, t in Button(n) { FileActions.convert(url, to: t) } }
             }
         }
-        if !TrayStore.shared.items.contains(url) { Button("Guardar na Bandeja", systemImage: "tray.and.arrow.down") { withAnimation(Anim.open) { TrayStore.shared.add([url]) } } }
-        if let remove { Divider(); Button("Remover da Bandeja", systemImage: "minus.circle", action: remove) }
+        if !TrayStore.shared.items.contains(url) { Button(L("Guardar na Bandeja"), systemImage: "tray.and.arrow.down") { withAnimation(Anim.open) { TrayStore.shared.add([url]) } } }
+        if let remove { Divider(); Button(L("Remover da Bandeja"), systemImage: "minus.circle", action: remove) }
     }
     private func icon(_ a: URL) -> NSImage { let i = NSWorkspace.shared.icon(forFile: a.path); i.size = NSSize(width: 16, height: 16); return i }
 }
@@ -128,7 +128,7 @@ enum FileActions {
     private static func report(_ ok: Bool, _ out: URL, _ verb: String) {
         DispatchQueue.main.async {
             if ok { NSWorkspace.shared.activateFileViewerSelecting([out]) }
-            else { AlertCenter.shared.show(.info(icon: "exclamationmark.triangle.fill", colorHex: "FFB03A", title: "Não deu para \(verb)", detail: "Confira se há espaço e permissão nessa pasta.")) }
+            else { AlertCenter.shared.show(.info(icon: "exclamationmark.triangle.fill", colorHex: "FFB03A", title: L("Não deu para \(verb)"), detail: L("Confira se há espaço e permissão nessa pasta."))) }
         }
     }
     static func zip(_ url: URL) {
@@ -137,15 +137,15 @@ enum FileActions {
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
             p.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", url.path, out.path]
             let ok = (try? p.run()) != nil; if ok { p.waitUntilExit() }
-            report(ok && p.terminationStatus == 0, out, "comprimir")
+            report(ok && p.terminationStatus == 0, out, L("comprimir"))
         }
     }
     static func convert(_ url: URL, to t: UTType) {
         DispatchQueue.global(qos: .userInitiated).async {
             let out = free(url, t == .jpeg ? "jpg" : (t.preferredFilenameExtension ?? "img"))
-            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let d = CGImageDestinationCreateWithURL(out as CFURL, t.identifier as CFString, 1, nil) else { report(false, out, "converter"); return }
+            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let d = CGImageDestinationCreateWithURL(out as CFURL, t.identifier as CFString, 1, nil) else { report(false, out, L("converter")); return }
             CGImageDestinationAddImageFromSource(d, s, 0, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
-            report(CGImageDestinationFinalize(d), out, "converter")
+            report(CGImageDestinationFinalize(d), out, L("converter"))
         }
     }
 }
@@ -188,7 +188,7 @@ struct FileTile: View {
         .overlay(alignment: .topTrailing) {
             if hovering {
                 Button { FilePreview.shared.show(url) } label: { Image(systemName: "eye.fill").font(.system(size: 9)).foregroundStyle(.white).frame(width: 20, height: 20).background(Circle().fill(.black.opacity(0.6))) }
-                    .buttonStyle(.plain).padding(4).help("Visualização Rápida")
+                    .buttonStyle(.plain).padding(4).help(L("Visualização Rápida"))
             }
         }
         .contentShape(Rectangle())

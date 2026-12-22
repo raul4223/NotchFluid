@@ -63,15 +63,15 @@ private struct LockCards: View {
             if prefs.lockTimers {
                 if t.isRunning || t.total > 0 {
                     row("Timer", { TimerModel.format(t.remaining) }) {
-                        round(t.isRunning ? "pause.fill" : "play.fill", t.isRunning ? "Pausar" : "Retomar", ClockColors.orange) { t.toggle() }
-                        round("xmark", "Cancelar", .white) { t.reset() }
+                        round(t.isRunning ? "pause.fill" : "play.fill", t.isRunning ? L("Pausar") : L("Retomar"), ClockColors.orange) { t.toggle() }
+                        round("xmark", L("Cancelar"), .white) { t.reset() }
                     }
                 }
-                if sw.isRunning { row("Cronômetro", { StopwatchModel.format(sw.elapsed, centis: false) }) { round("pause.fill", "Parar", ClockColors.orange) { sw.pause() } } }
-                if aw.isOn { row("Acordado", { aw.label() }) { round("xmark", "Desligar", .white) { aw.stop() } } }
+                if sw.isRunning { row(L("Cronômetro"), { StopwatchModel.format(sw.elapsed, centis: false) }) { round("pause.fill", L("Parar"), ClockColors.orange) { sw.pause() } } }
+                if aw.isOn { row(L("Acordado"), { aw.label() }) { round("xmark", L("Desligar"), .white) { aw.stop() } } }
             }
             if preview && !p.hasTrack && !t.isRunning && !sw.isRunning && !aw.isOn {
-                Text("Quando houver música ou timer, os cartões aparecem aqui.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(18).background(back)
+                Text(L("Quando houver música ou timer, os cartões aparecem aqui.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(18).background(back)
             }
         }
         .padding(10).environment(\.colorScheme, .dark)
@@ -94,9 +94,9 @@ private struct LockCards: View {
             }
             SeekBar()
             HStack(spacing: 34) {
-                control("backward.fill", 20, "Anterior", "previous")
-                control(p.isPlaying ? "pause.fill" : "play.fill", 28, p.isPlaying ? "Pausar" : "Tocar", "toggle").frame(width: 34)
-                control("forward.fill", 20, "Próxima", "next")
+                control("backward.fill", 20, L("Anterior"), "previous")
+                control(p.isPlaying ? "pause.fill" : "play.fill", 28, p.isPlaying ? L("Pausar") : L("Tocar"), "toggle").frame(width: 34)
+                control("forward.fill", 20, L("Próxima"), "next")
             }
         }
         .padding(16).background(back)

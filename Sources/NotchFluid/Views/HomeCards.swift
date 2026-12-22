@@ -15,10 +15,10 @@ struct HomeSystemCard: View {
             Spacer(minLength: 4)
             line("CPU", s.cpu, "\(Int(s.cpu * 100))%", Color(red: 0.4, green: 0.8, blue: 1))
             Spacer(minLength: 4)
-            line("Memória", s.memory, String(format: "%.1f GB", s.memoryUsedGB), Color(red: 0.75, green: 0.55, blue: 1))
+            line(L("Memória"), s.memory, String(format: "%.1f GB", s.memoryUsedGB), Color(red: 0.75, green: 0.55, blue: 1))
             Spacer(minLength: 4)
-            if let b = s.battery { line("Bateria", b, "\(Int(b * 100))%", b < 0.2 ? BatteryColor.low : BatteryColor.ok); Spacer(minLength: 4) }
-            line("Disco livre", s.diskFree, String(format: "%.0f GB", s.diskFreeGB), Color(red: 1, green: 0.75, blue: 0.3))
+            if let b = s.battery { line(L("Bateria"), b, "\(Int(b * 100))%", b < 0.2 ? BatteryColor.low : BatteryColor.ok); Spacer(minLength: 4) }
+            line(L("Disco livre"), s.diskFree, String(format: "%.0f GB", s.diskFreeGB), Color(red: 1, green: 0.75, blue: 0.3))
         }
         .padding(14).onAppear { s.acquire() }.onDisappear { s.release() }
     }
@@ -42,7 +42,7 @@ struct HomeBatteriesCard: View {
             CardTitle(widget: .batteries)
             ForEach(b.all.prefix(4)) { d in BatteryRow(d: d) }
             Spacer(minLength: 0)
-            if b.devices.isEmpty { Text("Fones, teclado e mouse Bluetooth aparecem aqui ao conectar.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)) }
+            if b.devices.isEmpty { Text(L("Fones, teclado e mouse Bluetooth aparecem aqui ao conectar.")).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)) }
         }
         .padding(14)
     }
@@ -76,10 +76,10 @@ struct HomeDownloadsCard: View {
         VStack(alignment: .leading, spacing: 6) {
             CardTitle(widget: .downloads)
             if preview {
-                ForEach(["Apresentação.pdf", "Foto da praia.jpg", "Contrato.docx", "Música.mp3"], id: \.self) { n in
+                ForEach([L("Apresentação.pdf"), L("Foto da praia.jpg"), L("Contrato.docx"), L("Música.mp3")], id: \.self) { n in
                     HStack(spacing: 8) { GenericFileTile(ext: (n as NSString).pathExtension, size: 26); Text(n).font(.system(size: 11)).foregroundStyle(.white.opacity(0.85)); Spacer() }
                 }
-            } else if store.files.isEmpty { PanelEmpty(icon: "arrow.down.circle", text: "Nenhum download recente", size: 11) }
+            } else if store.files.isEmpty { PanelEmpty(icon: "arrow.down.circle", text: L("Nenhum download recente"), size: 11) }
             else {
                 ScrollView {
                     LazyVStack(spacing: 2) { ForEach(store.files.prefix(10), id: \.self) { FileRow(url: $0) } }
@@ -104,14 +104,14 @@ struct HomeAwakeCard: View {
                 TimelineView(.periodic(from: .now, by: 1)) { c in
                     Text(a.label(at: c.date)).font(.system(size: 34, weight: .thin)).monospacedDigit().foregroundStyle(ClockColors.orange)
                 }
-                Text(a.until.map { "Até \($0.formatted(date: .omitted, time: .shortened))" } ?? "Até você desligar").font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                Text(a.until.map { L("Até \($0.formatted(date: .omitted, time: .shortened))") } ?? L("Até você desligar")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
                 Spacer(minLength: 0)
-                GlassCapsuleButton { withAnimation(Anim.tab) { a.stop() } } label: { Text("Desligar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 7) }
+                GlassCapsuleButton { withAnimation(Anim.tab) { a.stop() } } label: { Text(L("Desligar")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 7) }
             } else {
-                Text("Impede a tela de apagar").font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(2).multilineTextAlignment(.center)
+                Text(L("Impede a tela de apagar")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(2).multilineTextAlignment(.center)
                 Spacer(minLength: 0)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                    b("30 min", 30); b("1 h", 60); b("2 h", 120); b("Sem fim", nil)
+                    b("30 min", 30); b("1 h", 60); b("2 h", 120); b(L("Sem fim"), nil)
                 }
             }
         }

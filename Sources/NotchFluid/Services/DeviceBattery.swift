@@ -72,9 +72,9 @@ final class DeviceBattery: ObservableObject {
                     let l = pct("Left"), rr = pct("Right"), c = pct("Case"), m = pct("Main") ?? pct("")
                     guard let level = [l, rr, m].compactMap({ $0 }).filter({ $0 > 0 }).min() else { continue }
                     var parts: [String] = []
-                    if let l, l > 0 { parts.append("E \(l)%") }
-                    if let rr, rr > 0 { parts.append("D \(rr)%") }
-                    if let c, c > 0 { parts.append("Estojo \(c)%") }
+                    if let l, l > 0 { parts.append(L("E \(l)%")) }
+                    if let rr, rr > 0 { parts.append(L("D \(rr)%")) }
+                    if let c, c > 0 { parts.append(L("Estojo \(c)%")) }
                     out.append(DeviceCharge(id: v["device_address"] as? String ?? name, name: name,
                                             icon: icon(name, v["device_minorType"] as? String ?? ""), product: product(v), percent: level,
                                             detail: parts.joined(separator: " · ")))
@@ -113,12 +113,12 @@ final class DeviceBattery: ObservableObject {
             let step = d.percent <= 10 ? 10 : (d.percent <= 20 ? 20 : 0)
             if step > 0, step < (warnedLow[d.id] ?? 100) {
                 warnedLow[d.id] = step
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Bateria fraca", low: true, product: d.product)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: L("Bateria fraca"), low: true, product: d.product)) }
             } else if isNew {
                 if d.percent >= 100 { warnedFull.insert(d.id) }
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: "Conectado", low: false, product: d.product)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: d.percent, detail: L("Conectado"), low: false, product: d.product)) }
             } else if d.percent >= 100, known != nil, warnedFull.insert(d.id).inserted {
-                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: 100, detail: "Carga completa", low: false, product: d.product)) }
+                if on { AlertCenter.shared.show(.battery(name: d.name, icon: d.icon, percent: 100, detail: L("Carga completa"), low: false, product: d.product)) }
             } else if d.percent >= 100 { warnedFull.insert(d.id) }
         }
         known = ids
@@ -136,17 +136,17 @@ final class DeviceBattery: ObservableObject {
             let plugged = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let charging = d[kIOPSIsChargingKey] as? Bool ?? false
             let v = DeviceCharge(id: "mac", name: "MacBook", icon: "laptopcomputer", product: DeviceArt.mac, percent: pct,
-                                 detail: plugged ? (charging ? "Carregando" : "Na tomada") : "Na bateria", charging: charging, isMac: true)
+                                 detail: plugged ? (charging ? L("Carregando") : L("Na tomada")) : L("Na bateria"), charging: charging, isMac: true)
             if v != mac { mac = v }
             defer { macPrev = (pct, plugged, charging) }
             guard let p = macPrev, Prefs.shared.alertBattery else { return }
             if plugged && !p.plugged {
-                AlertCenter.shared.show(.battery(name: "MacBook", icon: "bolt.fill", percent: pct, detail: "Na tomada", low: false))
+                AlertCenter.shared.show(.battery(name: "MacBook", icon: "bolt.fill", percent: pct, detail: L("Na tomada"), low: false))
             } else if plugged, pct >= 100, p.pct < 100 {
-                AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: 100, detail: "Carga completa", low: false))
+                AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: 100, detail: L("Carga completa"), low: false))
             } else if !plugged, let lim = [20, 10, 5].first(where: { p.pct > $0 && pct <= $0 }) {
                 AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: pct,
-                                                 detail: lim <= 10 ? "Conecte o carregador" : "Bateria fraca", low: true))
+                                                 detail: lim <= 10 ? L("Conecte o carregador") : L("Bateria fraca"), low: true))
             }
             return
         }

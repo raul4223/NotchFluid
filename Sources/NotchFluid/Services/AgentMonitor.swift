@@ -96,8 +96,8 @@ final class AgentMonitor: ObservableObject {
         withAnimation(Anim.peek) { finished = f }
         let mins = Int(f.duration) / 60, secs = Int(f.duration) % 60
         NotificationLog.shared.add(icon: "agent:\(f.kind.rawValue)", color: "FFFFFF",
-                                   title: "\(f.kind.displayName) terminou",
-                                   subtitle: "\(f.kind.displayName) terminou em \(mins):\(String(format: "%02d", secs))")
+                                   title: L("\(f.kind.displayName) terminou"),
+                                   subtitle: L("\(f.kind.displayName) terminou em \(mins):\(String(format: "%02d", secs))"))
         Haptics.tap()
         if Prefs.shared.agentSound { NSSound(named: "Glass")?.play() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in

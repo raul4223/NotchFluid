@@ -11,7 +11,7 @@ struct TrayView: View {
             if store.items.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down").font(.system(size: 34, weight: .light))
-                    Text("Arraste arquivos até o notch").font(.system(size: 12))
+                    Text(L("Arraste arquivos até o notch")).font(.system(size: 12))
                 }
                 .foregroundStyle(.white.opacity(0.5))
             } else {
@@ -26,12 +26,12 @@ struct TrayView: View {
             if targeted {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Color.nfBlue, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                .overlay(Text("Solte aqui").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.nfBlue))
+                .overlay(Text(L("Solte aqui")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.nfBlue))
                 .background(Color.nfBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .transition(.opacity)
             }
             if !store.items.isEmpty {
-                Button("Limpar") { withAnimation(Anim.open) { store.clear() } }
+                Button(L("Limpar")) { withAnimation(Anim.open) { store.clear() } }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(.horizontal, 10).padding(.vertical, 4)

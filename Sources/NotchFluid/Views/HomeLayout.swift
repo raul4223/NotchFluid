@@ -9,16 +9,16 @@ enum HomeWidget: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .notes: "Notas"
-        case .mirror: "Espelho"
-        case .timer: "Relógio"
-        case .media: "Mídia"
-        case .agents: "Agentes"
-        case .calendar: "Calendário"
-        case .system: "Sistema"
-        case .batteries: "Baterias"
+        case .notes: L("Notas")
+        case .mirror: L("Espelho")
+        case .timer: L("Relógio")
+        case .media: L("Mídia")
+        case .agents: L("Agentes")
+        case .calendar: L("Calendário")
+        case .system: L("Sistema")
+        case .batteries: L("Baterias")
         case .downloads: "Downloads"
-        case .awake: "Ficar acordado"
+        case .awake: L("Ficar acordado")
         }
     }
     var icon: String {
@@ -51,22 +51,22 @@ enum HomeWidget: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .notes: "Anote sem sair do que está fazendo"
-        case .mirror: "Confira a câmera antes da chamada"
-        case .timer: "Timer e cronômetro"
-        case .media: "O que está tocando, em qualquer app"
-        case .agents: "Claude, Codex e outros trabalhando"
-        case .calendar: "Eventos do dia e o mês"
-        case .system: "CPU, memória, bateria e disco"
-        case .batteries: "Mac, fones, teclado e mouse"
-        case .downloads: "Os arquivos mais recentes"
-        case .awake: "Impede a tela de apagar"
+        case .notes: L("Anote sem sair do que está fazendo")
+        case .mirror: L("Confira a câmera antes da chamada")
+        case .timer: L("Timer e cronômetro")
+        case .media: L("O que está tocando, em qualquer app")
+        case .agents: L("Claude, Codex e outros trabalhando")
+        case .calendar: L("Eventos do dia e o mês")
+        case .system: L("CPU, memória, bateria e disco")
+        case .batteries: L("Mac, fones, teclado e mouse")
+        case .downloads: L("Os arquivos mais recentes")
+        case .awake: L("Impede a tela de apagar")
         }
     }
     enum Category: String, CaseIterable, Identifiable {
         case all, productivity, media, system
         var id: String { rawValue }
-        var title: String { switch self { case .all: "Todos"; case .productivity: "Produtividade"; case .media: "Mídia"; case .system: "Sistema" } }
+        var title: String { switch self { case .all: L("Todos"); case .productivity: L("Produtividade"); case .media: L("Mídia"); case .system: L("Sistema") } }
     }
     var category: Category {
         switch self {

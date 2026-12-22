@@ -12,7 +12,7 @@ final class SettingsWindow {
         if window == nil {
             let w = SettingsNSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
                                      styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-            w.title = "Ajustes do NotchFluid"
+            w.title = L("Ajustes do NotchFluid")
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(vm: vm, section: section ?? .look))
             w.minSize = NSSize(width: 680, height: 420)
@@ -53,8 +53,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .look: "Aparência"; case .home: "Recanto"; case .music: "Música"; case .calendar: "Calendário"; case .alerts: "Avisos"
-        case .lock: "Tela bloqueada"; case .agents: "Agentes"; case .general: "Geral"; case .privacy: "Privacidade"
+        case .look: L("Aparência"); case .home: L("Recanto"); case .music: L("Música"); case .calendar: L("Calendário"); case .alerts: L("Avisos")
+        case .lock: L("Tela bloqueada"); case .agents: L("Agentes"); case .general: L("Geral"); case .privacy: L("Privacidade")
         }
     }
     var icon: (String, Color) {
@@ -131,7 +131,7 @@ struct SettingsView: View {
 
     // MARK: Aparência
     @ViewBuilder private var look: some View {
-        Section("Vidro") {
+        Section(L("Vidro")) {
             HStack(spacing: 12) {
                 ForEach(GlassStyle.allCases) { s in
                     Button { prefs.glassStyle = s } label: {
@@ -146,29 +146,29 @@ struct SettingsView: View {
                 }
             }
             if prefs.glassStyle == .dynamic {
-                slider("Altura do preto", $prefs.glassDepth, "Só no topo", "Quase tudo")
-                slider("Suavidade do degradê", $prefs.glassSoftness, "Curta", "Longa")
-                note("O preto sai do notch e se dissolve em vidro até a base.")
+                slider(L("Altura do preto"), $prefs.glassDepth, L("Só no topo"), L("Quase tudo"))
+                slider(L("Suavidade do degradê"), $prefs.glassSoftness, L("Curta"), L("Longa"))
+                note(L("O preto sai do notch e se dissolve em vidro até a base."))
             }
-            slider("Transparência", $prefs.transparency, "Sólido", "Transparente")
+            slider(L("Transparência"), $prefs.transparency, L("Sólido"), L("Transparente"))
         }
-        Section("Cor") {
+        Section(L("Cor")) {
             HStack(spacing: 10) {
                 ForEach(NotchPalette.presets) { p in PaletteSwatch(palette: p, selected: prefs.paletteID == p.id) { prefs.paletteID = p.id } }
                 PaletteSwatch(palette: .custom(NSColor(hex: prefs.customColorHex) ?? .systemBlue), selected: prefs.paletteID == "custom") { prefs.paletteID = "custom" }
                 ColorPicker("", selection: Binding(get: { Color(nsColor: NSColor(hex: prefs.customColorHex) ?? .systemBlue) },
                                                    set: { prefs.customColorHex = NSColor($0).hexString; prefs.paletteID = "custom" }), supportsOpacity: false)
-                    .labelsHidden().help("Escolher uma cor personalizada")
+                    .labelsHidden().help(L("Escolher uma cor personalizada"))
                 Spacer()
                 Text(prefs.palette.name).foregroundStyle(.secondary)
             }
         }
-        Section("Forma e movimento") {
-            slider("Cantos", $prefs.roundness, "Retos", "Bolha", 0.5...1.6)
-            slider("Fluidez", $prefs.fluidity, "Firme", "Gelatinosa")
+        Section(L("Forma e movimento")) {
+            slider(L("Cantos"), $prefs.roundness, L("Retos"), L("Bolha"), 0.5...1.6)
+            slider(L("Fluidez"), $prefs.fluidity, L("Firme"), L("Gelatinosa"))
         }
         Section {
-            HStack { Button("Restaurar padrão") { prefs.resetAppearance() }; Spacer(); Button("Ver no notch", action: preview) }
+            HStack { Button(L("Restaurar padrão")) { prefs.resetAppearance() }; Spacer(); Button(L("Ver no notch"), action: preview) }
         }
     }
     private func slider(_ t: String, _ v: Binding<Double>, _ a: String, _ b: String, _ r: ClosedRange<Double> = 0...1) -> some View {
@@ -186,45 +186,45 @@ struct SettingsView: View {
     @ViewBuilder private var home: some View {
         Section("Widgets") {
             ForEach(prefs.homeWidgets) { w in Label { Text(w.title) } icon: { Image(systemName: w.icon).foregroundStyle(w.color) } }
-            if prefs.homeWidgets.isEmpty { Text("Nenhum widget escolhido").foregroundStyle(.secondary) }
-            HStack { note("Na galeria você arrasta, redimensiona e vê a prévia de cada um."); Spacer(); Button("Abrir a galeria…") { GalleryWindow.shared.show() }.buttonStyle(.borderedProminent) }
+            if prefs.homeWidgets.isEmpty { Text(L("Nenhum widget escolhido")).foregroundStyle(.secondary) }
+            HStack { note(L("Na galeria você arrasta, redimensiona e vê a prévia de cada um.")); Spacer(); Button(L("Abrir a galeria…")) { GalleryWindow.shared.show() }.buttonStyle(.borderedProminent) }
         }
-        Section("Relógio") {
-            Toggle("Inverter a rolagem no timer", isOn: $prefs.timerScrollInverted)
-            note("Rolar para \(prefs.timerScrollInverted ? "baixo" : "cima") sobre as horas, os minutos ou os segundos aumenta o tempo.")
+        Section(L("Relógio")) {
+            Toggle(L("Inverter a rolagem no timer"), isOn: $prefs.timerScrollInverted)
+            note(prefs.timerScrollInverted ? L("Rolar para baixo sobre as horas, os minutos ou os segundos aumenta o tempo.") : L("Rolar para cima sobre as horas, os minutos ou os segundos aumenta o tempo."))
         }
     }
 
     // MARK: Música
     @ViewBuilder private var music: some View {
         Section {
-            Toggle("Mostrar o que está tocando no notch", isOn: $prefs.showMedia)
-            Toggle("Buscar letras na internet", isOn: $prefs.onlineLyrics)
-            Toggle("Buscar músicas e álbuns do artista", isOn: $prefs.onlineArtist)
-            Toggle("Mostrar a lista de reprodução do player", isOn: $prefs.onlineQueue)
-            note("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele. A lista vem da página pública dela no Spotify ou no YouTube, sem login.")
+            Toggle(L("Mostrar o que está tocando no notch"), isOn: $prefs.showMedia)
+            Toggle(L("Buscar letras na internet"), isOn: $prefs.onlineLyrics)
+            Toggle(L("Buscar músicas e álbuns do artista"), isOn: $prefs.onlineArtist)
+            Toggle(L("Mostrar a lista de reprodução do player"), isOn: $prefs.onlineQueue)
+            note(L("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele. A lista vem da página pública dela no Spotify ou no YouTube, sem login."))
         }
         SpotifySection()
-        Section("Tela cheia") {
-            HStack { Text("Abrir com ⌥⌘P ou clicando na capa"); Spacer(); Button("Abrir agora") { FullscreenPlayer.shared.show() } }
-            Toggle("Capas animadas do Apple Music", isOn: $prefs.motionCover)
-            note("Servem para qualquer player, quando o álbum tem uma. Envia à Apple só a música e o álbum.")
-            note("Espaço pausa, as setas trocam de música e mudam o volume, Esc sai.")
+        Section(L("Tela cheia")) {
+            HStack { Text(L("Abrir com ⌥⌘P ou clicando na capa")); Spacer(); Button(L("Abrir agora")) { FullscreenPlayer.shared.show() } }
+            Toggle(L("Capas animadas do Apple Music"), isOn: $prefs.motionCover)
+            note(L("Servem para qualquer player, quando o álbum tem uma. Envia à Apple só a música e o álbum."))
+            note(L("Espaço pausa, as setas trocam de música e mudam o volume, Esc sai."))
         }
     }
 
     // MARK: Calendário
     @ViewBuilder private var calendar: some View {
         Section {
-            Picker("Visualização", selection: $prefs.calStyle) { ForEach(CalendarStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
-            Toggle("Mostrar o número da semana", isOn: $prefs.calWeekNumber)
-            Toggle("Mostrar lembretes", isOn: Binding(get: { prefs.calReminders }, set: { on in
+            Picker(L("Visualização"), selection: $prefs.calStyle) { ForEach(CalendarStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+            Toggle(L("Mostrar o número da semana"), isOn: $prefs.calWeekNumber)
+            Toggle(L("Mostrar lembretes"), isOn: Binding(get: { prefs.calReminders }, set: { on in
                 if on { cal.requestReminders { ok in prefs.calReminders = ok } } else { prefs.calReminders = false }
             }))
         }
-        Section("Calendários") {
+        Section(L("Calendários")) {
             if !calService.authorized {
-                HStack { Text("Sem acesso ao Calendário").foregroundStyle(.secondary); Spacer(); Button("Permitir…") {
+                HStack { Text(L("Sem acesso ao Calendário")).foregroundStyle(.secondary); Spacer(); Button(L("Permitir…")) {
                     calService.requestIfNeeded(force: true)
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!) } }
             }
@@ -238,25 +238,25 @@ struct SettingsView: View {
 
     // MARK: Avisos
     @ViewBuilder private var alerts: some View {
-        Section("Volume e brilho") {
-            Toggle("Mostrar o volume no notch", isOn: $prefs.alertVolume)
-            Toggle("Mostrar o brilho no notch", isOn: $prefs.alertBrightness)
-            Toggle("Barra em segmentos", isOn: $prefs.segmentedLevel)
-            Toggle("Esconder o indicador do macOS", isOn: ax($prefs.replaceSystemHUD))
-            if prefs.replaceSystemHUD && !axGranted { axRow } else { note("O NotchFluid assume só as teclas de volume e brilho. O que você digita não passa por ele.") }
+        Section(L("Volume e brilho")) {
+            Toggle(L("Mostrar o volume no notch"), isOn: $prefs.alertVolume)
+            Toggle(L("Mostrar o brilho no notch"), isOn: $prefs.alertBrightness)
+            Toggle(L("Barra em segmentos"), isOn: $prefs.segmentedLevel)
+            Toggle(L("Esconder o indicador do macOS"), isOn: ax($prefs.replaceSystemHUD))
+            if prefs.replaceSystemHUD && !axGranted { axRow } else { note(L("O NotchFluid assume só as teclas de volume e brilho. O que você digita não passa por ele.")) }
         }
-        Section("Sistema") {
-            Toggle("Bateria do Mac e dos acessórios", isOn: $prefs.alertBattery)
-            Toggle("Downloads concluídos", isOn: $prefs.alertDownloads)
+        Section(L("Sistema")) {
+            Toggle(L("Bateria do Mac e dos acessórios"), isOn: $prefs.alertBattery)
+            Toggle(L("Downloads concluídos"), isOn: $prefs.alertDownloads)
         }
-        Section("Mensagens (beta)") {
-            Toggle("Ver e responder mensagens pelo notch", isOn: ax($prefs.alertMessages))
+        Section(L("Mensagens (beta)")) {
+            Toggle(L("Ver e responder mensagens pelo notch"), isOn: ax($prefs.alertMessages))
             if prefs.alertMessages && !axGranted { axRow }
-            note("Funciona com Mensagens, WhatsApp, Telegram, Signal, Slack e Discord. Lê o aviso que o macOS mostra no canto da tela, então as notificações do app precisam estar ligadas em formato de faixa ou alerta. Nada é guardado. Se o app não aceitar a resposta pelo aviso, o texto é copiado e a conversa se abre.")
+            note(L("Funciona com Mensagens, WhatsApp, Telegram, Signal, Slack e Discord. Lê o aviso que o macOS mostra no canto da tela, então as notificações do app precisam estar ligadas em formato de faixa ou alerta. Nada é guardado. Se o app não aceitar a resposta pelo aviso, o texto é copiado e a conversa se abre."))
         }
     }
     private var axRow: some View {
-        HStack { Label("Falta permitir a Acessibilidade", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange); Spacer(); Button("Permitir…") { Accessibility.openPane() } }
+        HStack { Label(L("Falta permitir a Acessibilidade"), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange); Spacer(); Button(L("Permitir…")) { Accessibility.openPane() } }
     }
     private func ax(_ b: Binding<Bool>) -> Binding<Bool> {
         Binding(get: { b.wrappedValue }, set: { b.wrappedValue = $0; if $0 && !Accessibility.granted { Accessibility.request() } })
@@ -265,33 +265,35 @@ struct SettingsView: View {
     // MARK: Tela bloqueada
     @ViewBuilder private var lock: some View {
         Section {
-            Toggle("Mostrar na tela bloqueada", isOn: $prefs.lockScreen)
-            Toggle("Música tocando", isOn: $prefs.lockMusic).disabled(!prefs.lockScreen)
-            Toggle("Timer, cronômetro e ficar acordado", isOn: $prefs.lockTimers).disabled(!prefs.lockScreen)
-            HStack { note("Qualquer pessoa na frente do Mac vê estes cartões."); Spacer()
-                Button("Ver prévia") { LockScreen.shared.show(locked: false); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { LockScreen.shared.hide() } } }
+            Toggle(L("Mostrar na tela bloqueada"), isOn: $prefs.lockScreen)
+            Toggle(L("Música tocando"), isOn: $prefs.lockMusic).disabled(!prefs.lockScreen)
+            Toggle(L("Timer, cronômetro e ficar acordado"), isOn: $prefs.lockTimers).disabled(!prefs.lockScreen)
+            HStack { note(L("Qualquer pessoa na frente do Mac vê estes cartões.")); Spacer()
+                Button(L("Ver prévia")) { LockScreen.shared.show(locked: false); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { LockScreen.shared.hide() } } }
         }
     }
 
     // MARK: Agentes
     @ViewBuilder private var agents: some View {
         Section {
-            Toggle("Mostrar agentes no notch", isOn: $prefs.showAgents)
-            Toggle("Som ao terminar ou perguntar", isOn: $prefs.agentSound)
+            Toggle(L("Mostrar agentes no notch"), isOn: $prefs.showAgents)
+            Toggle(L("Som ao terminar ou perguntar"), isOn: $prefs.agentSound)
         }
-        Section("Responder pelo notch") {
-            Toggle("Responder e escolher opções", isOn: $prefs.agentReply)
-            note("Passe o mouse numa sessão e clique em Responder. Quando o Claude fizer uma pergunta, as opções aparecem no notch. Se você já estiver no app do agente, a pergunta aparece lá.")
-            Toggle("Permitir ou negar comandos", isOn: $prefs.agentApprove)
-            note("Claude e Codex. No Codex, abra o terminal, digite /hooks e confirme o NotchFluid uma vez.")
+        Section(L("Responder pelo notch")) {
+            Toggle(L("Responder e escolher opções"), isOn: $prefs.agentReply)
+            note(L("Passe o mouse numa sessão e clique em Responder. Quando o Claude fizer uma pergunta, as opções aparecem no notch."))
+            Toggle(L("Mostrar a pergunta mesmo com o app do agente aberto"), isOn: $prefs.agentAskAlways).disabled(!prefs.agentReply && !prefs.agentApprove)
+            note(L("Desligado, a pergunta só vem ao notch quando você está em outro app. Ligado, ela vem sempre ao notch, e “Ver no app” a devolve."))
+            Toggle(L("Permitir ou negar comandos"), isOn: $prefs.agentApprove)
+            note(L("Claude e Codex. No Codex, abra o terminal, digite /hooks e confirme o NotchFluid uma vez."))
             if let e = bridge.lastError { Label(e, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }
-            note("Ao ligar, o app acrescenta uma entrada na configuração do Claude Code (e do Codex, para permissões) e guarda uma cópia do arquivo. Ao desligar, retira. Tudo acontece dentro do Mac.")
+            note(L("Ao ligar, o app acrescenta uma entrada na configuração do Claude Code (e do Codex, para permissões) e guarda uma cópia do arquivo. Ao desligar, retira. Tudo acontece dentro do Mac."))
         }
-        Section("Agentes") {
+        Section(L("Agentes")) {
             ForEach(AgentKind.allCases) { k in
                 HStack(spacing: 8) {
                     AgentLogo(kind: k, size: 18); Text(k.displayName); Spacer()
-                    Text(k.isDetected ? "Detectado" : "Não encontrado").font(.caption).foregroundStyle(k.isDetected ? Color.green : Color.secondary)
+                    Text(k.isDetected ? L("Detectado") : L("Não encontrado")).font(.caption).foregroundStyle(k.isDetected ? Color.green : Color.secondary)
                 }
             }
         }
@@ -299,39 +301,39 @@ struct SettingsView: View {
 
     // MARK: Geral
     @ViewBuilder private var general: some View {
-        Section("Abrir o notch") {
-            Toggle("Abrir ao passar o mouse (senão, clique)", isOn: $openOnHover)
-            LabeledContent("Atraso") { HStack { Slider(value: $hoverDelay, in: 0...0.6).labelsHidden(); Text(String(format: "%.2f s", hoverDelay)).monospacedDigit().frame(width: 48) } }.disabled(!openOnHover)
-            Toggle("Liberar os ícones atrás do notch", isOn: $prefs.wingsYield)
-            note("Com música ou agente ativo, passar o mouse nas laterais recolhe o notch para você clicar na barra de menus.")
-            Toggle("Resposta tátil", isOn: $haptics)
-            Toggle("Timer, eventos e ficar acordado no notch fechado", isOn: $liveActivities)
+        Section(L("Abrir o notch")) {
+            Toggle(L("Abrir ao passar o mouse (senão, clique)"), isOn: $openOnHover)
+            LabeledContent(L("Atraso")) { HStack { Slider(value: $hoverDelay, in: 0...0.6).labelsHidden(); Text(String(format: "%.2f s", hoverDelay)).monospacedDigit().frame(width: 48) } }.disabled(!openOnHover)
+            Toggle(L("Liberar os ícones atrás do notch"), isOn: $prefs.wingsYield)
+            note(L("Com música ou agente ativo, passar o mouse nas laterais recolhe o notch para você clicar na barra de menus."))
+            Toggle(L("Resposta tátil"), isOn: $haptics)
+            Toggle(L("Timer, eventos e ficar acordado no notch fechado"), isOn: $liveActivities)
                 .onChange(of: liveActivities) { _, _ in NotificationCenter.default.post(name: .liveActivitiesChanged, object: nil) }
-            Toggle("Iniciar com o macOS", isOn: $launchAtLogin)
+            Toggle(L("Iniciar com o macOS"), isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, on in
                     do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; loginError = nil }
                     catch { loginError = error.localizedDescription; launchAtLogin = SMAppService.mainApp.status == .enabled }
                 }
             if let e = loginError { Text(e).font(.caption).foregroundStyle(.red) }
         }
-        Section("Atualizações") {
-            HStack { Text("Versão \(Updater.currentVersion)"); Spacer(); Text(updateStatus).font(.caption).foregroundStyle(updateStatusColor) }
-            Toggle("Verificar automaticamente", isOn: $updater.autoCheck)
-            Toggle("Instalar automaticamente (com o notch fechado)", isOn: $updater.autoInstall).disabled(!updater.autoCheck)
+        Section(L("Atualizações")) {
+            HStack { Text(L("Versão \(Updater.currentVersion)")); Spacer(); Text(updateStatus).font(.caption).foregroundStyle(updateStatusColor) }
+            Toggle(L("Verificar automaticamente"), isOn: $updater.autoCheck)
+            Toggle(L("Instalar automaticamente (com o notch fechado)"), isOn: $updater.autoInstall).disabled(!updater.autoCheck)
             HStack {
-                Button("Verificar agora") { Task { await updater.check(userInitiated: true) } }
+                Button(L("Verificar agora")) { Task { await updater.check(userInitiated: true) } }
                     .disabled(updater.status == .checking || updater.status == .downloading || updater.status == .installing)
                 Spacer()
-                if case .failed = updater.status { Button("Ver registro") { NSWorkspace.shared.open(Updater.logURL) } }
-                if case .available(let v) = updater.status { Button("Instalar \(v) e reiniciar") { Task { await updater.install() } }.buttonStyle(.borderedProminent) }
+                if case .failed = updater.status { Button(L("Ver registro")) { NSWorkspace.shared.open(Updater.logURL) } }
+                if case .available(let v) = updater.status { Button(L("Instalar \(v) e reiniciar")) { Task { await updater.install() } }.buttonStyle(.borderedProminent) }
             }
             if case .available = updater.status, !updater.releaseNotes.isEmpty { Text(updater.releaseNotes).font(.caption).foregroundStyle(.secondary).lineLimit(6) }
         }
         Section {
             HStack {
-                Button("Ver as boas-vindas de novo") { Settings.onboardingDone = false; vm?.open(.onboarding) }
+                Button(L("Ver as boas-vindas de novo")) { Settings.onboardingDone = false; vm?.open(.onboarding) }
                 Spacer()
-                Button("Sair do NotchFluid") { NSApp.terminate(nil) }
+                Button(L("Sair do NotchFluid")) { NSApp.terminate(nil) }
             }
         }
     }
@@ -340,41 +342,41 @@ struct SettingsView: View {
     @ViewBuilder private var privacy: some View {
         Section {
             Label { VStack(alignment: .leading, spacing: 3) {
-                Text("Tudo fica no seu Mac").font(.headline)
-                Text("Sem conta, servidor, anúncio ou rastreamento. Notas, arquivos, agenda, mensagens, som e câmera nunca são enviados.").font(.callout).foregroundStyle(.secondary)
+                Text(L("Tudo fica no seu Mac")).font(.headline)
+                Text(L("Sem conta, servidor, anúncio ou rastreamento. Notas, arquivos, agenda, mensagens, som e câmera nunca são enviados.")).font(.callout).foregroundStyle(.secondary)
             } } icon: { Image(systemName: "lock.shield.fill").font(.title2).foregroundStyle(.green) }
         }
-        Section("O que usa a internet") {
-            Toggle("Letras (LRCLIB)", isOn: $prefs.onlineLyrics); note("Envia título, artista, álbum e duração da música.")
-            Toggle("Artista (busca do iTunes)", isOn: $prefs.onlineArtist); note("Envia só o nome do artista.")
-            Toggle("Lista de reprodução (Spotify e YouTube)", isOn: $prefs.onlineQueue); note("Pede a página pública da lista e as capas, sem login nem cookies.")
-            HStack { Text("Spotify Connect"); Spacer(); Text(SpotifyConnect.shared.connected ? "Conectado" : "Desligado").foregroundStyle(.secondary) }; note("Só se você conectar sua conta em Música: lê os aparelhos e a fila. O acesso fica nas Chaves deste Mac.")
-            Toggle("Capas animadas (Apple Music)", isOn: $prefs.motionCover); note("Envia título, artista e álbum da música para achar a capa.")
-            Toggle("Atualizações (GitHub)", isOn: $updater.autoCheck); note("Pergunta qual é a versão mais nova.")
+        Section(L("O que usa a internet")) {
+            Toggle(L("Letras (LRCLIB)"), isOn: $prefs.onlineLyrics); note(L("Envia título, artista, álbum e duração da música."))
+            Toggle(L("Artista (busca do iTunes)"), isOn: $prefs.onlineArtist); note(L("Envia só o nome do artista."))
+            Toggle(L("Lista de reprodução (Spotify e YouTube)"), isOn: $prefs.onlineQueue); note(L("Pede a página pública da lista e as capas, sem login nem cookies."))
+            HStack { Text("Spotify Connect"); Spacer(); Text(SpotifyConnect.shared.connected ? L("Conectado") : L("Desligado")).foregroundStyle(.secondary) }; note(L("Só se você conectar sua conta em Música: lê os aparelhos e a fila. O acesso fica nas Chaves deste Mac."))
+            Toggle(L("Capas animadas (Apple Music)"), isOn: $prefs.motionCover); note(L("Envia título, artista e álbum da música para achar a capa."))
+            Toggle(L("Atualizações (GitHub)"), isOn: $updater.autoCheck); note(L("Pergunta qual é a versão mais nova."))
         }
-        Section("Permissões") {
-            permission("Calendário", calService.authorized, "Privacy_Calendars")
-            permission("Acessibilidade", axGranted, "Privacy_Accessibility")
-            HStack { Text("Câmera, áudio e Downloads"); Spacer(); Button("Abrir Ajustes do Sistema") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!) } }
+        Section(L("Permissões")) {
+            permission(L("Calendário"), calService.authorized, "Privacy_Calendars")
+            permission(L("Acessibilidade"), axGranted, "Privacy_Accessibility")
+            HStack { Text(L("Câmera, áudio e Downloads")); Spacer(); Button(L("Abrir Ajustes do Sistema")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!) } }
         }
     }
     private func permission(_ t: String, _ ok: Bool, _ pane: String) -> some View {
         HStack {
-            Text(t); Spacer(); Text(ok ? "Permitido" : "Desligado").foregroundStyle(ok ? Color.green : Color.secondary)
-            Button("Mudar…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!) }
+            Text(t); Spacer(); Text(ok ? L("Permitido") : L("Desligado")).foregroundStyle(ok ? Color.green : Color.secondary)
+            Button(L("Mudar…")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!) }
         }
     }
 
     private var updateStatus: String {
         switch updater.status {
         case .idle:
-            if let d = updater.lastChecked { return "Verificado " + d.formatted(.relative(presentation: .named)) }
+            if let d = updater.lastChecked { return L("Verificado ") + d.formatted(.relative(presentation: .named)) }
             return ""
-        case .checking: return "Verificando…"
-        case .upToDate: return "Você está na versão mais recente"
-        case .available(let v): return "Versão \(v) disponível"
-        case .downloading: return "Baixando…"
-        case .installing: return "Instalando…"
+        case .checking: return L("Verificando…")
+        case .upToDate: return L("Você está na versão mais recente")
+        case .available(let v): return L("Versão \(v) disponível")
+        case .downloading: return L("Baixando…")
+        case .installing: return L("Instalando…")
         case .failed(let m): return m
         }
     }
@@ -416,27 +418,27 @@ private struct SpotifySection: View {
     var body: some View {
         Section("Spotify Connect") {
             if s.connected {
-                HStack { Label("Conectado", systemImage: "checkmark.circle.fill").foregroundStyle(.green); Spacer(); Button("Desconectar") { s.disconnect() } }
-                small("Seus aparelhos aparecem em Saída de som, e a fila vem na ordem certa mesmo no aleatório.")
+                HStack { Label(L("Conectado"), systemImage: "checkmark.circle.fill").foregroundStyle(.green); Spacer(); Button(L("Desconectar")) { s.disconnect() } }
+                small(L("Seus aparelhos aparecem em Saída de som, e a fila vem na ordem certa mesmo no aleatório."))
             } else {
-                small("Toque no Echo, na TV ou no celular direto do NotchFluid e veja a fila na ordem certa, mesmo no aleatório. O Spotify pede que você crie um acesso próprio, grátis de criar, com uma conta Premium. É uma vez só:")
-                HStack { Text("1. Crie um app no painel do Spotify, marcando Web API"); Spacer(); Button("Abrir painel") { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } }
+                small(L("Toque no Echo, na TV ou no celular direto do NotchFluid e veja a fila na ordem certa, mesmo no aleatório. O Spotify pede que você crie um acesso próprio, grátis de criar, com uma conta Premium. É uma vez só:"))
+                HStack { Text(L("1. Crie um app no painel do Spotify, marcando Web API")); Spacer(); Button(L("Abrir painel")) { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) } }
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) { Text("2. Em Redirect URI, cole este endereço"); Text(SpotifyConnect.redirect).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 2) { Text(L("2. Em Redirect URI, cole este endereço")); Text(SpotifyConnect.redirect).font(.caption.monospaced()).foregroundStyle(.secondary) }
                     Spacer()
-                    Button(copied ? "Copiado" : "Copiar") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(SpotifyConnect.redirect, forType: .string); copied = true }
+                    Button(copied ? L("Copiado") : L("Copiar")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(SpotifyConnect.redirect, forType: .string); copied = true }
                 }
-                TextField("3. Cole o Client ID", text: $s.clientID)
+                TextField(L("3. Cole o Client ID"), text: $s.clientID)
                 HStack {
                     switch s.state {
-                    case .waiting: ProgressView().controlSize(.small); Text("Termine o login no navegador").foregroundStyle(.secondary)
+                    case .waiting: ProgressView().controlSize(.small); Text(L("Termine o login no navegador")).foregroundStyle(.secondary)
                     case .failed(let m): Text(m).foregroundStyle(.orange)
                     default: if let p = s.problem { Text(p).foregroundStyle(.orange) }
                     }
                     Spacer()
-                    if s.state == .waiting { Button("Cancelar") { s.cancel() } } else { Button("Conectar") { s.connect() }.disabled(s.clientID.isEmpty) }
+                    if s.state == .waiting { Button(L("Cancelar")) { s.cancel() } } else { Button(L("Conectar")) { s.connect() }.disabled(s.clientID.isEmpty) }
                 }
-                small("O login é na página do Spotify; o NotchFluid nunca vê sua senha.")
+                small(L("O login é na página do Spotify; o NotchFluid nunca vê sua senha."))
             }
         }
     }

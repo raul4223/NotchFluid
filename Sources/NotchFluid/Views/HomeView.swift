@@ -13,12 +13,12 @@ struct HomeView: View {
             .overlay(alignment: .bottomTrailing) {
                 if !ws.isEmpty {
                     GlassCircleButton(systemName: "pencil", size: 24) { edit() }
-                        .help("Montar o Recanto")
+                        .help(L("Montar o Recanto"))
                         .opacity(hovering ? 1 : 0).offset(x: 8, y: 8).animation(Anim.peek, value: hovering)
                 }
             }
             .onHover { hovering = $0 }
-            .contextMenu { Button("Montar o Recanto…") { edit() } }
+            .contextMenu { Button(L("Montar o Recanto…")) { edit() } }
             .onReceive(NotificationCenter.default.publisher(for: .nfEditHome)) { _ in edit() }
     }
     private func edit() { Haptics.tap(); GalleryWindow.shared.show() }
@@ -43,7 +43,7 @@ struct HomeView: View {
         Button { edit() } label: {
             VStack(spacing: 8) {
                 Image(systemName: "plus.circle.fill").font(.system(size: 28))
-                Text("Escolha o que mostrar no Recanto").font(.system(size: 13, weight: .semibold))
+                Text(L("Escolha o que mostrar no Recanto")).font(.system(size: 13, weight: .semibold))
             }
             .foregroundStyle(.white.opacity(0.75))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,9 +113,9 @@ struct HomeMediaCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: p.artworkColor.opacity(0.4), radius: 12)
                 .onTapGesture { vm.select(.media) }
-                .help("Abrir Mídia")
+                .help(L("Abrir Mídia"))
                 VStack(alignment: .leading, spacing: 4) {
-                    Marquee(text: p.hasTrack ? p.title : "Nada tocando", size: 14, weight: .bold, color: .white)
+                    Marquee(text: p.hasTrack ? p.title : L("Nada tocando"), size: 14, weight: .bold, color: .white)
                     Marquee(text: p.artist, size: 11, weight: .regular, color: .white.withAlphaComponent(0.6))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,14 +123,14 @@ struct HomeMediaCard: View {
             Spacer(minLength: 0)
             SeekBar()
             HStack(spacing: 8) {
-                small("list.bullet", "A seguir") { UserDefaults.standard.set("queue", forKey: "musicPanel"); vm.select(.media) }
+                small("list.bullet", L("A seguir")) { UserDefaults.standard.set("queue", forKey: "musicPanel"); vm.select(.media) }
                 Spacer(minLength: 0)
                 GlassCircleButton(systemName: "backward.fill", size: 30) { p.send("previous") }
                 GlassCircleButton(systemName: p.isPlaying ? "pause.fill" : "play.fill", size: 38,
                                   tint: p.artworkColor.opacity(0.45)) { p.send("toggle") }
                 GlassCircleButton(systemName: "forward.fill", size: 30) { p.send("next") }
                 Spacer(minLength: 0)
-                small("arrow.up.left.and.arrow.down.right", "Tela cheia (⌥⌘P)") { FullscreenPlayer.shared.show() }
+                small("arrow.up.left.and.arrow.down.right", L("Tela cheia (⌥⌘P)")) { FullscreenPlayer.shared.show() }
             }
             .disabled(!p.hasTrack).opacity(p.hasTrack ? 1 : 0.5)
         }
@@ -150,10 +150,10 @@ struct HomeAgentsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CardTitle(widget: .agents, trailing: agents.running.isEmpty ? nil : "\(agents.running.count) ativo\(agents.running.count > 1 ? "s" : "")")
+            CardTitle(widget: .agents, trailing: agents.running.isEmpty ? nil : agents.running.count == 1 ? L("\(1) ativo") : L("\(agents.running.count) ativos"))
             if agents.running.isEmpty && agents.recent.isEmpty {
                 Spacer(minLength: 0)
-                Text("Nenhum agente trabalhando agora")
+                Text(L("Nenhum agente trabalhando agora"))
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity)
             } else {

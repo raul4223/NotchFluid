@@ -15,7 +15,7 @@ final class GalleryWindow {
         let w = window ?? {
             let w = SettingsNSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 720),
                                      styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Galeria do Recanto"
+            w.title = L("Galeria do Recanto")
             w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
             w.isMovableByWindowBackground = false
             w.isReleasedWhenClosed = false
@@ -45,7 +45,7 @@ final class GalleryDraft: ObservableObject {
     var sizes: [CGFloat] { HomeLayout.widths(widgets, in: HomeLayout.available, custom: widths) }
     func add(_ w: HomeWidget, at i: Int? = nil) {
         guard !widgets.contains(w) else { return }
-        guard HomeLayout.fits(widgets + [w]) else { say("\(w.title) não cabe. Tire um widget para abrir espaço."); return }
+        guard HomeLayout.fits(widgets + [w]) else { say(L("\(w.title) não cabe. Tire um widget para abrir espaço.")); return }
         Haptics.tap()
         withAnimation(Anim.tab) { widgets.insert(w, at: min(i ?? widgets.count, widgets.count)) }
     }
@@ -75,15 +75,15 @@ struct GalleryView: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 10) {
-                segmented(["Galeria", "Modelos"], showPresets ? 1 : 0) { showPresets = $0 == 1 }
+                segmented([L("Galeria"), L("Modelos")], showPresets ? 1 : 0) { showPresets = $0 == 1 }
                 Spacer()
-                pill("Restaurar") { draft.apply(HomeWidget.defaults) }
-                pill("Cancelar", action: close).keyboardShortcut(.cancelAction)
-                pill("Concluir", prominent: true) { draft.save(); close() }.keyboardShortcut(.defaultAction)
+                pill(L("Restaurar")) { draft.apply(HomeWidget.defaults) }
+                pill(L("Cancelar"), action: close).keyboardShortcut(.cancelAction)
+                pill(L("Concluir"), prominent: true) { draft.save(); close() }.keyboardShortcut(.defaultAction)
             }
             .padding(.leading, 64)
             preview
-            Text(draft.note ?? "Arraste a borda direita para redimensionar, arraste os cartões para reordenar ou traga um widget da galeria.")
+            Text(draft.note ?? L("Arraste a borda direita para redimensionar, arraste os cartões para reordenar ou traga um widget da galeria."))
                 .font(.system(size: 12)).foregroundStyle(draft.note == nil ? .white.opacity(0.5) : ClockColors.orange)
             if showPresets { presets } else { gallery }
         }
@@ -129,7 +129,7 @@ struct GalleryView: View {
             if free > 70 {
                 VStack(spacing: 6) {
                     Image(systemName: "plus").font(.system(size: 18, weight: .medium))
-                    if free > 110 { Text("Adicionar widget").font(.system(size: 11, weight: .medium)) }
+                    if free > 110 { Text(L("Adicionar widget")).font(.system(size: 11, weight: .medium)) }
                 }
                 .foregroundStyle(.white.opacity(0.4)).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [5, 5])).foregroundStyle(.white.opacity(0.18)))
@@ -148,7 +148,7 @@ struct GalleryView: View {
                     Image(systemName: "minus").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).frame(width: 22, height: 22)
                         .background(Circle().fill(Color(white: 0.28))).contentShape(Circle())
                 }
-                .buttonStyle(PressScaleStyle()).padding(6).help("Tirar \(w.title)").accessibilityLabel("Tirar \(w.title)")
+                .buttonStyle(PressScaleStyle()).padding(6).help(L("Tirar \(w.title)")).accessibilityLabel(L("Tirar \(w.title)"))
             }
             .overlay(alignment: .trailing) {
                 if w.flexible {
@@ -168,11 +168,11 @@ struct GalleryView: View {
             .offset(x: dragging == w ? dragX : 0)
             .scaleEffect(dragging == w ? 1.03 : 1).zIndex(dragging == w ? 1 : 0)
             .contextMenu {
-                Button("Mover para a esquerda") { swap(i, i - 1) }.disabled(i == 0)
-                Button("Mover para a direita") { swap(i, i + 1) }.disabled(i == draft.widgets.count - 1)
-                Button("Tamanho automático") { withAnimation(Anim.tab) { draft.widths[w.rawValue] = nil } }
+                Button(L("Mover para a esquerda")) { swap(i, i - 1) }.disabled(i == 0)
+                Button(L("Mover para a direita")) { swap(i, i + 1) }.disabled(i == draft.widgets.count - 1)
+                Button(L("Tamanho automático")) { withAnimation(Anim.tab) { draft.widths[w.rawValue] = nil } }
                 Divider()
-                Button("Tirar") { draft.remove(w) }
+                Button(L("Tirar")) { draft.remove(w) }
             }
             .transition(.scale(scale: 0.8).combined(with: .opacity))
     }
@@ -207,12 +207,12 @@ struct GalleryView: View {
                 Spacer()
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
-                    TextField("Buscar", text: $query).textFieldStyle(.plain)
+                    TextField(L("Buscar"), text: $query).textFieldStyle(.plain)
                 }
                 .font(.system(size: 13)).padding(.horizontal, 12).frame(width: 190, height: 32).background(Capsule().fill(.white.opacity(0.1)))
             }
             ScrollView {
-                if results.isEmpty { Text("Nenhum widget com “\(query)”").foregroundStyle(.white.opacity(0.5)).padding(40) }
+                if results.isEmpty { Text(L("Nenhum widget com “\(query)”")).foregroundStyle(.white.opacity(0.5)).padding(40) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
                     ForEach(results) { w in CatalogCard(widget: w, added: draft.widgets.contains(w)) { draft.widgets.contains(w) ? draft.remove(w) : draft.add(w) } }
                 }
@@ -223,12 +223,12 @@ struct GalleryView: View {
     }
 
     private static let models: [(String, String, [HomeWidget])] = [
-        ("Padrão", "Notas, espelho e relógio", HomeWidget.defaults),
-        ("Meu dia", "Calendário, relógio e baterias", [.calendar, .timer]),
-        ("Música", "Player, baterias dos fones e agenda", [.media, .batteries, .calendar]),
-        ("Foco", "Relógio, notas e tela acordada", [.timer, .notes, .awake]),
-        ("Dev", "Agentes, sistema e música", [.agents, .system, .media]),
-        ("Mac", "Sistema, baterias e downloads", [.system, .batteries, .downloads]),
+        (L("Padrão"), L("Notas, espelho e relógio"), HomeWidget.defaults),
+        (L("Meu dia"), L("Calendário, relógio e baterias"), [.calendar, .timer]),
+        (L("Música"), L("Player, baterias dos fones e agenda"), [.media, .batteries, .calendar]),
+        (L("Foco"), L("Relógio, notas e tela acordada"), [.timer, .notes, .awake]),
+        ("Dev", L("Agentes, sistema e música"), [.agents, .system, .media]),
+        ("Mac", L("Sistema, baterias e downloads"), [.system, .batteries, .downloads]),
     ]
     private var presets: some View {
         ScrollView {

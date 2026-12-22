@@ -9,7 +9,7 @@ struct NotesWidget: View {
             ZStack(alignment: .topLeading) {
                 RichTextEditor(controller: c) { vm.notesFocused = $0 }
                 if c.isEmpty {
-                    Text("Escreva algo…")
+                    Text(L("Escreva algo…"))
                         .font(.system(size: 13)).foregroundStyle(.white.opacity(0.35))
                         .padding(.leading, 9).padding(.top, 6)
                         .allowsHitTesting(false)

@@ -10,7 +10,7 @@ struct DropView: View {
             Spacer().frame(height: vm.notchSize.height - 6)
             // Sem GlassEffectContainer: ele elevava o vidro por cima dos ícones/rótulos (zonas vazias)
             HStack(spacing: 14) {
-                    zone(icon: "tray.and.arrow.down.fill", label: "Bandeja", color: Color.nfBlue, targeted: trayTargeted)
+                    zone(icon: "tray.and.arrow.down.fill", label: L("Bandeja"), color: Color.nfBlue, targeted: trayTargeted)
                         .onDrop(of: [.fileURL], isTargeted: $trayTargeted) { providers in
                             loadFileURLs(from: providers) { urls in
                                 TrayStore.shared.add(urls)

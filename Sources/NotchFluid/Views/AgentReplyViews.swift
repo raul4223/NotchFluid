@@ -32,11 +32,11 @@ struct AgentRow: View {
                 Spacer(minLength: 4)
                 if hovering && !open {
                     Button(action: start) {
-                        Label("Responder", systemImage: "arrowshape.turn.up.left.fill").labelStyle(.titleAndIcon)
+                        Label(L("Responder"), systemImage: "arrowshape.turn.up.left.fill").labelStyle(.titleAndIcon)
                             .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 9).frame(height: 22)
                             .background(Capsule().fill(session.kind.color.opacity(0.6))).contentShape(Capsule()).fixedSize()
                     }
-                    .buttonStyle(PressScaleStyle()).help("Responder ao \(session.kind.displayName)").transition(.opacity)
+                    .buttonStyle(PressScaleStyle()).help(L("Responder ao \(session.kind.displayName)")).transition(.opacity)
                 } else if let f = finish {
                     Text(agentClock(f.duration)).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.45))
                 } else {
@@ -54,29 +54,29 @@ struct AgentRow: View {
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Anim.peek) { hovering = h } }
         .contextMenu {
-            Button("Responder…", action: start)
-            if bridge.queuedText(session.id, session.kind) != nil { Button("Cancelar resposta guardada") { bridge.cancelQueued(session.id, session.kind) } }
+            Button(L("Responder…"), action: start)
+            if bridge.queuedText(session.id, session.kind) != nil { Button(L("Cancelar resposta guardada")) { bridge.cancelQueued(session.id, session.kind) } }
         }
-        .accessibilityElement(children: .contain).accessibilityAction(named: "Responder", start)
+        .accessibilityElement(children: .contain).accessibilityAction(named: L("Responder"), start)
     }
 
     private var subtitle: String? {
         if let status { return status }
-        if bridge.queuedText(session.id, session.kind) != nil { return "Resposta guardada para quando terminar" }
+        if bridge.queuedText(session.id, session.kind) != nil { return L("Resposta guardada para quando terminar") }
         let p = session.project.isEmpty ? nil : session.project
         guard let f = finish else { return p }
         let t = f.date.formatted(date: .omitted, time: .shortened)
-        return p.map { "\($0) · \(t)" } ?? "Terminou às \(t)"
+        return p.map { "\($0) · \(t)" } ?? L("Terminou às \(t)")
     }
 
     private var field: some View {
         HStack(spacing: 6) {
-            TextField("", text: $bridge.draft, prompt: Text(running && (session.kind == .claude || session.kind == .codex) ? "Enviar ao \(session.kind.displayName) quando terminar" : "Responder ao \(session.kind.displayName)").foregroundStyle(.white.opacity(0.5)))
+            TextField("", text: $bridge.draft, prompt: Text(running && (session.kind == .claude || session.kind == .codex) ? L("Enviar ao \(session.kind.displayName) quando terminar") : L("Responder ao \(session.kind.displayName)")).foregroundStyle(.white.opacity(0.5)))
                 .textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(.white).focused($focus)
                 .padding(.horizontal, 11).frame(height: 27).background(Capsule().fill(.white.opacity(0.13)))
                 .onSubmit(send).onExitCommand(perform: stop)
             GlassCircleButton(systemName: "arrow.up", size: 26, tint: session.kind.color.opacity(0.8), action: send)
-                .disabled(bridge.draft.trimmingCharacters(in: .whitespaces).isEmpty).help("Enviar")
+                .disabled(bridge.draft.trimmingCharacters(in: .whitespaces).isEmpty).help(L("Enviar"))
         }
         .onAppear {
             vm.notesFocused = true
@@ -95,9 +95,9 @@ struct AgentRow: View {
     private func stop() { withAnimation(Anim.tab) { bridge.composing = nil } }
     private func send() {
         let t = bridge.draft.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
-        stop(); bridge.draft = ""; status = "Enviando…"
+        stop(); bridge.draft = ""; status = L("Enviando…")
         bridge.reply(session.id, session.kind, text: t, running: running) { r in
-            status = switch r { case .sent: "Resposta enviada"; case .queued: session.kind == .codex ? "Na fila do Codex" : nil; case .waiting: "O Codex recebe ao abrir a conversa"; case .copied: "Texto copiado: cole na conversa" }
+            status = switch r { case .sent: L("Resposta enviada"); case .queued: session.kind == .codex ? L("Na fila do Codex") : nil; case .waiting: L("O Codex recebe ao abrir a conversa"); case .copied: L("Texto copiado: cole na conversa") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { status = nil }
         }
     }
@@ -120,12 +120,12 @@ struct AgentAskView: View {
                 Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(ask.kind.color)
                 if !ask.project.isEmpty { Text(ask.project).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
                 Spacer()
-                if case .questions(let q) = ask.body, q.count > 1 { Text("\(index + 1) de \(q.count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.5)) }
+                if case .questions(let q) = ask.body, q.count > 1 { Text(L("\(index + 1) de \(q.count)")).font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.5)) }
                 Button { AgentBridge.shared.openInAgent(ask) } label: {
-                    Label("Ver no app", systemImage: "arrow.up.forward").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                    Label(L("Ver no app"), systemImage: "arrow.up.forward").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
                         .padding(.horizontal, 9).frame(height: 22).background(Capsule().fill(.white.opacity(0.1))).contentShape(Capsule())
                 }
-                .buttonStyle(PressScaleStyle()).help("Responder no app do agente")
+                .buttonStyle(PressScaleStyle()).help(L("Responder no app do agente"))
             }
             switch ask.body {
             case .questions(let qs): question(qs[min(index, qs.count - 1)], qs)
@@ -134,7 +134,7 @@ struct AgentAskView: View {
         }
         .onChange(of: ask.id) { _, _ in index = 0; answers = [:]; picked = []; text = "" }
     }
-    private var title: String { if case .permission = ask.body { return "\(ask.kind.displayName) pede permissão" }; return "\(ask.kind.displayName) pergunta" }
+    private var title: String { if case .permission = ask.body { return L("\(ask.kind.displayName) pede permissão") }; return L("\(ask.kind.displayName) pergunta") }
 
     @ViewBuilder private func question(_ q: AgentAsk.Question, _ qs: [AgentAsk.Question]) -> some View {
         Text(q.text).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white).lineLimit(3).fixedSize(horizontal: false, vertical: true).help(q.text)
@@ -161,12 +161,12 @@ struct AgentAskView: View {
             }
         }
         HStack(spacing: 7) {
-            TextField("", text: $text, prompt: Text("Outra resposta").foregroundStyle(.white.opacity(0.5))).textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(.white)
+            TextField("", text: $text, prompt: Text(L("Outra resposta")).foregroundStyle(.white.opacity(0.5))).textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(.white)
                 .focused($focus).padding(.horizontal, 12).frame(height: 28).background(Capsule().fill(.white.opacity(0.1)))
                 .simultaneousGesture(TapGesture().onEnded { center.replying = true; NSApp.windows.first { $0 is NotchPanel }?.makeKey(); focus = true })
                 .onSubmit { send(q, qs) }.onExitCommand { center.replying = false; focus = false }
             GlassCircleButton(systemName: "arrow.up", size: 28, tint: ask.kind.color.opacity(0.85)) { send(q, qs) }
-                .disabled(picked.isEmpty && text.trimmingCharacters(in: .whitespaces).isEmpty).help("Enviar")
+                .disabled(picked.isEmpty && text.trimmingCharacters(in: .whitespaces).isEmpty).help(L("Enviar"))
         }
     }
     private func send(_ q: AgentAsk.Question, _ qs: [AgentAsk.Question]) {
@@ -188,8 +188,8 @@ struct AgentAskView: View {
         HStack(spacing: 8) {
             Text(tool).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
             Spacer()
-            GlassCapsuleButton { AgentBridge.shared.decide(ask, allow: false) } label: { Text("Negar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 6) }
-            GlassCapsuleButton(tint: BatteryColor.ok.opacity(0.7)) { AgentBridge.shared.decide(ask, allow: true) } label: { Text("Permitir uma vez").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
+            GlassCapsuleButton { AgentBridge.shared.decide(ask, allow: false) } label: { Text(L("Negar")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 6) }
+            GlassCapsuleButton(tint: BatteryColor.ok.opacity(0.7)) { AgentBridge.shared.decide(ask, allow: true) } label: { Text(L("Permitir uma vez")).font(.system(size: 12, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
         }
     }
 }

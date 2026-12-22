@@ -9,6 +9,8 @@ cp .build/release/NotchFluid "$APP/Contents/MacOS/NotchFluid"
 mkdir -p "$APP/Contents/Resources/agents"
 cp Resources/agents/*.png "$APP/Contents/Resources/agents/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+python3 scripts/check-strings.py >/dev/null || python3 scripts/check-strings.py | grep -v sobrando      # avisa se faltar tradução
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp Resources/AppIcon/NotchFluid.icns "$APP/Contents/Resources/NotchFluid.icns"
 clang -dynamiclib -fobjc-arc -framework Foundation MediaBridge/nf_media.m -o "$APP/Contents/Resources/libnf_media.dylib"
 cp MediaBridge/run.pl "$APP/Contents/Resources/run.pl"

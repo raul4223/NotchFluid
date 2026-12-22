@@ -23,7 +23,7 @@ struct HeaderBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle())
-            .help("Módulos (⌥⌘ + letra abre direto)")
+            .help(L("Módulos (⌥⌘ + letra abre direto)"))
             ZStack {
                 // vidro (pílula) numa camada própria, atrás dos rótulos — senão o container embaça o texto
                 GlassEffectContainer(spacing: 8) {
@@ -67,7 +67,7 @@ struct HeaderBar: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.gray)
                         .frame(width: 22)
-                        .help("Nada tocando")
+                        .help(L("Nada tocando"))
                 }
                 GlassCircleButton(systemName: "backward.fill") { player.send("previous") }
                 GlassCircleButton(systemName: player.isPlaying ? "pause.fill" : "play.fill") { player.send("toggle") }

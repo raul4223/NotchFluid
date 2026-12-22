@@ -83,7 +83,7 @@ final class TimerModel: ObservableObject {
         total = 0
         NSSound(named: "Glass")?.play()
         notify()
-        NotificationLog.shared.add(icon: "timer", color: "FF9933", title: "Timer concluído", subtitle: "O tempo acabou.")
+        NotificationLog.shared.add(icon: "timer", color: "FF9933", title: L("Timer concluído"), subtitle: L("O tempo acabou."))
         NotificationCenter.default.post(name: .timerDidFinish, object: nil)
     }
 
@@ -95,8 +95,8 @@ final class TimerModel: ObservableObject {
 
     private func notify() {
         let c = UNMutableNotificationContent()
-        c.title = "Timer concluído"
-        c.body = "O tempo acabou."
+        c.title = L("Timer concluído")
+        c.body = L("O tempo acabou.")
         let req = UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil)
         UNUserNotificationCenter.current().add(req)
     }

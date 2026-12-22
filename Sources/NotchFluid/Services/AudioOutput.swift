@@ -116,7 +116,7 @@ final class AudioOutput: ObservableObject {
             var ssize: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &sa, 0, nil, &ssize) == noErr, ssize > 0 else { continue }
             let transport: UInt32 = get(id, kAudioDevicePropertyTransportType) ?? 0
-            let name = string(id, kAudioObjectPropertyName) ?? "Saída"
+            let name = string(id, kAudioObjectPropertyName) ?? L("Saída")
             // agregados internos (o do visualizador do próprio app) e virtuais escondidos não entram
             if name.hasPrefix("NotchFluid") || (get(id, kAudioDevicePropertyIsHidden) as UInt32? ?? 0) != 0 { continue }
             out.append(OutputDevice(id: id, uid: string(id, kAudioDevicePropertyDeviceUID) ?? "\(id)", name: name,

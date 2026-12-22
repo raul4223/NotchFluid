@@ -54,7 +54,6 @@ final class CalendarService: ObservableObject {
 
     var nextLine: String? {
         guard let t = nextTitle, let s = nextStart else { return nil }
-        let f = DateFormatter(); f.dateFormat = "HH:mm"
-        return "Próximo: \(t) \(f.string(from: s))"
+        return L("Próximo: \(t) \(s.formatted(date: .omitted, time: .shortened))")
     }
 }

@@ -34,10 +34,10 @@ struct CalendarModule: View {
     private var header: some View {
         HStack(spacing: 8) {
             DayTitle(day: m.selected)
-            icon("plus", "Novo evento") { withAnimation(Anim.tab) { adding.toggle() } }
-            icon("arrow.up.forward.app", "Abrir o Calendário") { m.openCalendarApp() }
+            icon("plus", L("Novo evento")) { withAnimation(Anim.tab) { adding.toggle() } }
+            icon("arrow.up.forward.app", L("Abrir o Calendário")) { m.openCalendarApp() }
             if !Calendar.current.isDateInToday(m.selected) {
-                Button("Hoje") { withAnimation(Anim.tab) { m.goToday() } }.buttonStyle(.plain)
+                Button(L("Hoje")) { withAnimation(Anim.tab) { m.goToday() } }.buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(calRed)
             }
             Spacer()
@@ -53,10 +53,10 @@ struct CalendarModule: View {
                 }
             }
             .padding(2).background(Capsule().fill(.white.opacity(0.07)))
-            icon("chevron.left", "Anterior") { step(-1) }
+            icon("chevron.left", L("Anterior")) { step(-1) }
             Text(m.anchor.formatted(.dateTime.month(.abbreviated)).replacingOccurrences(of: ".", with: "") + " " + m.anchor.formatted(.dateTime.year())).textCase(.uppercase)
                 .font(.system(size: 12, weight: .bold)).foregroundStyle(calRed).frame(width: 84)
-            icon("chevron.right", "Próximo") { step(1) }
+            icon("chevron.right", L("Próximo")) { step(1) }
         }
         .frame(height: 25)
     }
@@ -78,7 +78,7 @@ private struct DayTitle: View {
         HStack(spacing: 5) {
             Text(day.formatted(.dateTime.weekday(.abbreviated))).textCase(.uppercase).foregroundStyle(calRed)
             Text(day.formatted(.dateTime.day())).foregroundStyle(.white)
-            if prefs.calWeekNumber { Text("S\(Calendar.current.component(.weekOfYear, from: day))").foregroundStyle(calRed.opacity(0.55)) }
+            if prefs.calWeekNumber { Text(L("S\(Calendar.current.component(.weekOfYear, from: day))")).foregroundStyle(calRed.opacity(0.55)) }
         }
         .font(.system(size: size, weight: .bold)).lineLimit(1).fixedSize()
     }
@@ -87,11 +87,11 @@ private struct DayTitle: View {
 struct CalendarPermission: View {
     var body: some View {
         VStack(spacing: 8) {
-            Text("Permita o acesso ao Calendário para ver seus eventos aqui.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
+            Text(L("Permita o acesso ao Calendário para ver seus eventos aqui.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
             GlassCapsuleButton {
                 if EKEventStore.authorizationStatus(for: .event) == .notDetermined { CalendarService.shared.requestIfNeeded(force: true) }
                 else { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!) }
-            } label: { Text("Permitir").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
+            } label: { Text(L("Permitir")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -106,7 +106,7 @@ struct EntryRow: View {
         HStack(spacing: 8) {
             if entry.reminder {
                 Button { CalendarModel.shared.complete(entry) } label: { Circle().strokeBorder(entry.color, lineWidth: 2).frame(width: 15, height: 15).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).help("Concluir lembrete")
+                    .buttonStyle(.plain).help(L("Concluir lembrete"))
                 Text(entry.title).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 4)
                 if !entry.allDay { Text(entry.timeText).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
@@ -134,7 +134,7 @@ struct DayList: View {
     var body: some View {
         let es = m.entries(day)
         if es.isEmpty {
-            Text(Calendar.current.isDateInToday(day) ? "Nada marcado para hoje" : "Nada marcado neste dia")
+            Text(Calendar.current.isDateInToday(day) ? L("Nada marcado para hoje") : L("Nada marcado neste dia"))
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView { VStack(spacing: 5) { ForEach(es) { EntryRow(entry: $0) } } }.scrollIndicators(.never)
@@ -178,7 +178,7 @@ struct MonthGrid: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(d.formatted(date: .complete, time: .omitted)).accessibilityValue(has.isEmpty ? "" : "\(has.count) eventos")
+        .accessibilityLabel(d.formatted(date: .complete, time: .omitted)).accessibilityValue(has.isEmpty ? "" : L("\(has.count) eventos"))
     }
 }
 
@@ -221,14 +221,14 @@ private struct AgendaView: View {
         let cal = Calendar.current
         let days = (0..<14).compactMap { cal.date(byAdding: .day, value: $0, to: m.selected) }.filter { !m.entries($0).isEmpty }
         if days.isEmpty {
-            Text("Nada nas próximas duas semanas").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(L("Nada nas próximas duas semanas")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(days, id: \.self) { d in
                         HStack(alignment: .top, spacing: 14) {
                             VStack(alignment: .trailing, spacing: 0) {
-                                Text(cal.isDateInToday(d) ? "Hoje" : (cal.isDateInTomorrow(d) ? "Amanhã" : d.formatted(.dateTime.weekday(.wide)).capitalized))
+                                Text(cal.isDateInToday(d) ? L("Hoje") : (cal.isDateInTomorrow(d) ? L("Amanhã") : d.formatted(.dateTime.weekday(.wide)).capitalized))
                                     .font(.system(size: 12, weight: .bold)).foregroundStyle(cal.isDateInToday(d) ? calRed : .white)
                                 Text(d.formatted(.dateTime.day().month(.abbreviated))).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
                             }
@@ -255,19 +255,19 @@ private struct NewEventForm: View {
     @FocusState private var focus: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Título do evento", text: $title).textFieldStyle(.plain).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+            TextField(L("Título do evento"), text: $title).textFieldStyle(.plain).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                 .focused($focus).padding(.horizontal, 14).frame(height: 38)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.1))).onSubmit(save).onExitCommand(perform: done)
             HStack(spacing: 12) {
                 Text(CalendarModel.shared.selected.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                 if minutes > 0 { DatePicker("", selection: $time, displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.field) }
                 Picker("", selection: $minutes) {
-                    Text("15 min").tag(15); Text("30 min").tag(30); Text("45 min").tag(45); Text("1 hora").tag(60); Text("2 horas").tag(120); Text("Dia inteiro").tag(0)
+                    Text("15 min").tag(15); Text("30 min").tag(30); Text("45 min").tag(45); Text(L("1 hora")).tag(60); Text(L("2 horas")).tag(120); Text(L("Dia inteiro")).tag(0)
                 }
                 .labelsHidden().frame(width: 120)
                 Spacer()
-                GlassCapsuleButton(action: done) { Text("Cancelar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 14).padding(.vertical, 6) }
-                GlassCapsuleButton(tint: calRed.opacity(0.75), action: save) { Text("Adicionar").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
+                GlassCapsuleButton(action: done) { Text(L("Cancelar")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 14).padding(.vertical, 6) }
+                GlassCapsuleButton(tint: calRed.opacity(0.75), action: save) { Text(L("Adicionar")).font(.system(size: 12, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 6) }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if let error { Text(error).font(.system(size: 11)).foregroundStyle(calRed) }

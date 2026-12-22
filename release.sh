@@ -12,11 +12,12 @@ BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Resources/Info.plist)
 
 ./build.sh
 ditto -c -k --keepParent build/NotchFluid.app build/NotchFluid-new.zip
-mv -f build/NotchFluid-new.zip build/NotchFluid.zip
+mv -f build/NotchFluid-new.zip build/NotchFluid.zip      # o atualizador do app baixa este zip: não renomear
+./make-dmg.sh                                              # para quem instala pela primeira vez
 
 git add -A
 git commit -m "Versão $VERSION" || true
 git tag "v$VERSION"
 git push origin HEAD --tags
-gh release create "v$VERSION" build/NotchFluid.zip --title "NotchFluid $VERSION" --notes "$NOTES"
+gh release create "v$VERSION" build/NotchFluid.dmg build/NotchFluid.zip --title "NotchFluid $VERSION" --notes "$NOTES"
 echo "Publicado: v$VERSION"

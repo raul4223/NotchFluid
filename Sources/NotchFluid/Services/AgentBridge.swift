@@ -57,7 +57,7 @@ final class AgentBridge: ObservableObject {
     private init() {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             // voltou para o app do agente: devolve a pergunta para lá
-            guard let self, let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            guard let self, !Prefs.shared.agentAskAlways, let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             for c in self.asks.values where c.host?.processIdentifier == a.processIdentifier { self.release(c) }
         }
     }
@@ -98,7 +98,7 @@ final class AgentBridge: ObservableObject {
             """
             if (try? String(contentsOfFile: Self.script, encoding: .utf8)) != text { try text.write(toFile: Self.script, atomically: true, encoding: .utf8) }
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Self.script)
-        } catch { return "Não deu para criar o arquivo de integração: \(error.localizedDescription)" }
+        } catch { return L("Não deu para criar o arquivo de integração: \(error.localizedDescription)") }
         let reply = Prefs.shared.agentReply, approve = Prefs.shared.agentApprove
         var claude: [(String, String?, [String: Any])] = [], codex: [(String, String?, [String: Any])] = []
         if reply {
@@ -124,7 +124,7 @@ final class AgentBridge: ObservableObject {
         let fm = FileManager.default
         let exists = fm.fileExists(atPath: url.path)
         let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        if exists && old.isEmpty && ((try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0) != 0 { return "Não deu para ler \(path)." }
+        if exists && old.isEmpty && ((try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0) != 0 { return L("Não deu para ler \(path).") }
         if entries.isEmpty && !old.contains(Self.mark) { return nil }
         let new: [[String: Any]] = entries.map { ev, matcher, extra in
             var h: [String: Any] = ["type": "command", "command": "/bin/sh \"\(Self.script)\" \(agent)"]
@@ -133,7 +133,7 @@ final class AgentBridge: ObservableObject {
             if let matcher { g["matcher"] = matcher }
             return ["event": ev, "group": g]
         }
-        guard let js = JSContext(), let nd = try? JSONSerialization.data(withJSONObject: new, options: .sortedKeys), let ns = String(data: nd, encoding: .utf8) else { return "Erro interno ao montar os hooks." }
+        guard let js = JSContext(), let nd = try? JSONSerialization.data(withJSONObject: new, options: .sortedKeys), let ns = String(data: nd, encoding: .utf8) else { return L("Erro interno ao montar os hooks.") }
         js.setObject(old.isEmpty ? "{}" : old, forKeyedSubscript: "src" as NSString)
         js.setObject(ns, forKeyedSubscript: "add" as NSString)
         js.setObject(Self.mark, forKeyedSubscript: "mark" as NSString)
@@ -152,7 +152,7 @@ final class AgentBridge: ObservableObject {
           if (Object.keys(h).length) o.hooks = h; else delete o.hooks;
           var after = JSON.stringify(o); return after === before ? '' : JSON.stringify(o, null, 2) + '\\n' })()
         """)
-        guard let r, r.isString, let out = r.toString() else { return "O arquivo \(path) não é um JSON válido, então não mexi nele." }
+        guard let r, r.isString, let out = r.toString() else { return L("O arquivo \(path) não é um JSON válido, então não mexi nele.") }
         if out.isEmpty { return nil }
         do {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -161,26 +161,55 @@ final class AgentBridge: ObservableObject {
             let perm = (try? fm.attributesOfItem(atPath: url.path)[.posixPermissions]) ?? 0o600
             try out.write(to: url, atomically: true, encoding: .utf8)
             try fm.setAttributes([.posixPermissions: perm], ofItemAtPath: url.path)
-        } catch { return "Não deu para salvar \(path): \(error.localizedDescription)" }
+        } catch { return L("Não deu para salvar \(path): \(error.localizedDescription)") }
         return nil
     }
 
     // MARK: socket
 
+    /// Arquivo do socket que este app criou; muda se outra cópia do NotchFluid tomar o lugar.
+    private var inode: UInt64 = 0
+    private var guardian: Timer?
+    private static func inode(_ path: String) -> UInt64 { var st = stat(); return stat(path, &st) == 0 ? UInt64(st.st_ino) : 0 }
+
+    /// Tem alguém escutando nesse endereço?
+    private static func alive(_ addr: sockaddr_un) -> Bool {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0); guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var a = addr
+        return withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } } == 0
+    }
+
+    /// Duas cópias abertas (ou uma que fechou mal) não podem deixar as perguntas sem dono: confere a cada 15 s e retoma.
+    private func watchSocket() {
+        guard guardian == nil else { return }
+        let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.server != nil {
+                guard Self.inode(Self.sock) != self.inode else { return }
+                self.server?.cancel(); self.server = nil         // o caminho já não leva a este app
+            }
+            self.listen()
+        }
+        t.tolerance = 5; RunLoop.main.add(t, forMode: .common); guardian = t
+    }
+
     private func listen() {
+        watchSocket()
         guard server == nil else { return }
         try? FileManager.default.createDirectory(atPath: Self.dir, withIntermediateDirectories: true)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
         var addr = sockaddr_un(); addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(Self.sock.utf8CString)
-        guard bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else { close(fd); lastError = "Caminho da pasta do usuário longo demais."; return }
+        guard bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else { close(fd); lastError = L("Caminho da pasta do usuário longo demais."); return }
         withUnsafeMutableBytes(of: &addr.sun_path) { p in bytes.withUnsafeBytes { p.copyMemory(from: $0) } }
+        guard !Self.alive(addr) else { close(fd); return }       // outra cópia já atende; watchSocket tenta de novo
         unlink(Self.sock)
         let mask = umask(0o177)
         let ok = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
         umask(mask)
-        guard ok == 0, Darwin.listen(fd, 16) == 0 else { close(fd); lastError = "Não deu para abrir a comunicação local com os agentes."; return }
+        guard ok == 0, Darwin.listen(fd, 16) == 0 else { close(fd); lastError = L("Não deu para abrir a comunicação local com os agentes."); return }
         let s = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         s.setEventHandler { [weak self] in
             let c = accept(fd, nil, nil)
@@ -189,11 +218,13 @@ final class AgentBridge: ObservableObject {
         }
         s.setCancelHandler { close(fd) }
         s.resume()
-        server = s
+        server = s; inode = Self.inode(Self.sock)
     }
     func stopServer() {
+        guardian?.invalidate(); guardian = nil
         guard server != nil else { return }
-        server?.cancel(); server = nil; unlink(Self.sock)
+        server?.cancel(); server = nil
+        if Self.inode(Self.sock) == inode { unlink(Self.sock) }
         Array(asks.values).forEach(release)
         stops.values.forEach { close($0.fd) }; stops = [:]; listening = []
         queued = [:]
@@ -254,7 +285,7 @@ final class AgentBridge: ObservableObject {
 
     private func present(_ c: Conn, _ a: AgentAsk) {
         // já está olhando para o agente: a pergunta aparece lá, como sempre
-        if let h = c.host, h.isActive { close(c.fd); return }
+        if let h = c.host, h.isActive, !Prefs.shared.agentAskAlways { close(c.fd); return }
         guard Settings.onboardingDone else { close(c.fd); return }
         c.ask = a; asks[a.id] = c
         AlertCenter.shared.show(.ask(a))
@@ -279,7 +310,7 @@ final class AgentBridge: ObservableObject {
     }
     func decide(_ a: AgentAsk, allow: Bool) {
         guard let c = asks[a.id] else { return }
-        let d: [String: Any] = allow ? ["behavior": "allow"] : ["behavior": "deny", "message": "O usuário negou pelo NotchFluid."]
+        let d: [String: Any] = allow ? ["behavior": "allow"] : ["behavior": "deny", "message": L("O usuário negou pelo NotchFluid.")]
         finish(c, ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": d]])
     }
     /// Deixa para responder no app do agente.
@@ -298,7 +329,7 @@ final class AgentBridge: ObservableObject {
         AlertCenter.shared.withdraw(a.id)
     }
     private func wake(_ c: Conn, _ text: String) {
-        send(c.fd, Data(("2 Mensagem do usuário, escrita por ele no NotchFluid (app instalado no Mac dele). Trate como o próximo pedido dele nesta conversa:\n\n" + text).utf8))
+        send(c.fd, Data(("2 " + L("Mensagem do usuário, escrita por ele no NotchFluid (app instalado no Mac dele). Trate como o próximo pedido dele nesta conversa:") + "\n\n" + text).utf8))
         close(c.fd)
     }
     private func drop(_ c: Conn) { close(c.fd); stops[c.session] = nil; listening.remove(c.session) }

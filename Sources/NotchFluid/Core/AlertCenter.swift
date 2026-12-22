@@ -59,7 +59,15 @@ final class AlertCenter: ObservableObject {
     /// Respondendo a uma mensagem: a bolha cresce e o aviso não some.
     @Published var replying = false { didSet { if !replying { schedule() } } }
     /// Mouse em cima: segura o aviso.
-    var hovering = false { didSet { if hovering != oldValue { schedule() } } }
+    var hovering = false { didSet { if hovering != oldValue { schedule(); if hovering { pinSoon() } } } }
+    /// Lendo a mensagem com o mouse em cima: segura também o aviso do macOS, que é por onde a resposta sai.
+    private func pinSoon() {
+        guard case .message(let m)? = current else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.hovering, !self.replying, case .message(let n)? = self.current, n == m else { return }
+            MessageBridge.shared.pin(m)
+        }
+    }
 
     private var waiting: [NotchAlert] = []
     private var work: DispatchWorkItem?
@@ -69,9 +77,9 @@ final class AlertCenter: ObservableObject {
         guard Settings.onboardingDone else { return }
         switch a {
         case .download(let u, _):
-            NotificationLog.shared.add(icon: "arrow.down.circle.fill", color: "5AA6FF", title: "Download concluído", subtitle: u.lastPathComponent)
+            NotificationLog.shared.add(icon: "arrow.down.circle.fill", color: "5AA6FF", title: L("Download concluído"), subtitle: u.lastPathComponent)
         case .battery(let n, let i, let p, _, true, _):
-            NotificationLog.shared.add(icon: i, color: "FF5245", title: "Bateria fraca", subtitle: "\(n) com \(p)%")
+            NotificationLog.shared.add(icon: i, color: "FF5245", title: L("Bateria fraca"), subtitle: L("\(n) com \(p)%"))
         default: break
         }
         if a.isLevel {
@@ -86,6 +94,8 @@ final class AlertCenter: ObservableObject {
             present(a)
         } else if current == nil {
             present(a)
+        } else if case .message = a, case .message? = current, !replying, !hovering {
+            present(a)          // a mais nova entra na hora: o aviso do macOS por onde se responde só dura uns 5 s
         } else {
             waiting.append(a)
             if waiting.count > 6 { waiting.removeFirst() }
@@ -93,6 +103,7 @@ final class AlertCenter: ObservableObject {
     }
 
     func dismiss() {
+        if case .message(let m)? = current { MessageBridge.shared.release(m) }
         work?.cancel(); work = nil
         if replying { replying = false }
         work?.cancel(); work = nil

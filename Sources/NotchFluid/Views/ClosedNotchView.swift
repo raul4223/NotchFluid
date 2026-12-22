@@ -100,7 +100,7 @@ struct ClosedNotchView: View {
                 }
             }
         case .calendar:
-            Text("em \(calendar.minutesUntil ?? 0) min")
+            Text(L("em \(calendar.minutesUntil ?? 0) min"))
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
                 .lineLimit(1).fixedSize()
         case .awake:

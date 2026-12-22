@@ -9,16 +9,16 @@ enum NotchModule: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: "Recanto"
-        case .tray: "Bandeja"
-        case .media: "Mídia"
-        case .system: "Sistema"
-        case .calendar: "Calendário"
-        case .notifications: "Notificações"
-        case .timer: "Relógio"
+        case .home: L("Recanto")
+        case .tray: L("Bandeja")
+        case .media: L("Mídia")
+        case .system: L("Sistema")
+        case .calendar: L("Calendário")
+        case .notifications: L("Notificações")
+        case .timer: L("Relógio")
         case .downloads: "Downloads"
-        case .agents: "Agentes de IA"
-        case .observe: "Observar"
+        case .agents: L("Agentes de IA")
+        case .observe: L("Observar")
         }
     }
     var icon: String {
@@ -156,7 +156,7 @@ private struct ModuleTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(pinned || hovering ? 1 : 0)
-                .help(pinned ? "Exibido ao abrir o notch" : "Fixar: exibir este ao abrir o notch")
+                .help(pinned ? L("Exibido ao abrir o notch") : L("Fixar: exibir este ao abrir o notch"))
             }
             .scaleEffect(hovering ? 1.03 : 1)
             .animation(Anim.peek, value: hovering)
@@ -165,7 +165,7 @@ private struct ModuleTile: View {
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .onHover { hovering = $0 }
         .contextMenu {
-            Button(pinned ? "Já é o módulo fixo" : "Fixar ao abrir o notch", action: pin).disabled(pinned)
+            Button(pinned ? L("Já é o módulo fixo") : L("Fixar ao abrir o notch"), action: pin).disabled(pinned)
         }
     }
 }

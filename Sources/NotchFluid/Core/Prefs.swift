@@ -60,6 +60,8 @@ final class Prefs: ObservableObject {
     /// Responder aos agentes pelo notch (instala um hook no Claude Code).
     @Published var agentReply: Bool { didSet { d.set(agentReply, forKey: "agentReply") } }
     /// Aprovar ou negar comandos dos agentes pelo notch (hook do Claude Code e do Codex).
+    /// Mostra a pergunta no notch mesmo com o app do agente na frente.
+    @Published var agentAskAlways = UserDefaults.standard.bool(forKey: "agentAskAlways") { didSet { UserDefaults.standard.set(agentAskAlways, forKey: "agentAskAlways") } }
     @Published var agentApprove: Bool { didSet { d.set(agentApprove, forKey: "agentApprove") } }
     /// Mouse sobre as asas: recolhe para dar acesso aos ícones da barra de menus que estão atrás.
     @Published var wingsYield: Bool { didSet { d.set(wingsYield, forKey: "wingsYield") } }
@@ -134,12 +136,12 @@ final class Prefs: ObservableObject {
 enum GlassStyle: String, CaseIterable, Identifiable {
     case dynamic, clear, frosted
     var id: String { rawValue }
-    var title: String { switch self { case .dynamic: "Dinâmico"; case .clear: "Transparente"; case .frosted: "Fosco" } }
+    var title: String { switch self { case .dynamic: L("Dinâmico"); case .clear: L("Transparente"); case .frosted: L("Fosco") } }
 }
 
 enum CalendarStyle: String, CaseIterable, Identifiable {
     case agenda, week, month
     var id: String { rawValue }
-    var title: String { switch self { case .agenda: "Agenda"; case .week: "Semana"; case .month: "Mês" } }
+    var title: String { switch self { case .agenda: L("Agenda"); case .week: L("Semana"); case .month: L("Mês") } }
     var icon: String { switch self { case .agenda: "list.bullet"; case .week: "calendar.day.timeline.left"; case .month: "calendar" } }
 }

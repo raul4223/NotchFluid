@@ -5,17 +5,26 @@ import ApplicationServices
 /// pela Acessibilidade. Não abre conversas, não lê o histórico e não guarda nada: o texto vive só enquanto o
 /// aviso está no notch.
 ///
-/// Responder: usa a ação "Responder" do próprio aviso do macOS. Se ele já sumiu, o Mensagens é acionado por
+/// Responder: usa a ação "Responder" do próprio aviso do macOS (quem envia é o app de mensagens, como se a pessoa
+/// tivesse digitado ali; nada de API ou automação do WhatsApp). Se o aviso já sumiu, o Mensagens é acionado por
 /// AppleScript (só quando o nome aponta para um único contato); nos outros apps o texto vai para a área de
 /// transferência e o app é aberto. Nunca envia sem a pessoa apertar enviar.
 final class MessageBridge {
     static let shared = MessageBridge()
 
-    static let apps: [String: String] = [
+    static let apps: [String: String] = (CommandLine.arguments.contains("--teste-responder") ? ["com.raul.avisoteste": "AvisoTeste"] : [:]).merging([
         "com.apple.MobileSMS": "Mensagens", "net.whatsapp.WhatsApp": "WhatsApp", "ru.keepcoder.Telegram": "Telegram",
         "com.tdesktop.Telegram": "Telegram", "org.whispersystems.signal-desktop": "Signal",
         "com.tinyspeck.slackmacgap": "Slack", "com.hnc.Discord": "Discord",
-    ]
+    ]) { a, _ in a }
+    /// Nome para mostrar: o Mensagens se chama Messages em inglês.
+    static func name(_ bundle: String) -> String { bundle == "com.apple.MobileSMS" ? L("Mensagens") : apps[bundle] ?? "app" }
+    /// Como o Mensagens aparece nos avisos, no idioma do sistema.
+    private static let messagesNames: Set<String> = {
+        var n: Set = ["mensagens", "messages"]
+        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.MobileSMS") { n.insert(FileManager.default.displayName(atPath: u.path).lowercased()) }
+        return n
+    }()
     private static let ncID = "com.apple.notificationcenterui"
 
     private let queue = DispatchQueue(label: "nf.messages", qos: .userInitiated)
@@ -88,7 +97,7 @@ final class MessageBridge {
             let m = IncomingMessage(bundleID: bundle, sender: sender, text: text)
             if banners.count > 8 { banners = [:] }
             banners[m.id] = b
-            DispatchQueue.main.async { AlertCenter.shared.show(.message(m)) }
+            DispatchQueue.main.async { AlertCenter.shared.show(.message(m)); if Self.test != nil { self.runTest(m) } }
         }
     }
 
@@ -124,7 +133,7 @@ final class MessageBridge {
     static func app(desc: String, stacking: String) -> String? {
         if let b = apps.keys.first(where: { stacking.contains($0) }) { return b }
         let d = clean(desc).lowercased()
-        return apps.first { d.hasPrefix($0.value.lowercased() + ",") }?.key ?? (d.hasPrefix("messages,") ? "com.apple.MobileSMS" : nil)
+        return apps.first { d.hasPrefix($0.value.lowercased() + ",") }?.key ?? (messagesNames.contains { d.hasPrefix($0 + ",") } ? "com.apple.MobileSMS" : nil)
     }
 
     private func texts(_ e: AXUIElement, depth: Int, _ f: (String, String) -> Void) {
@@ -139,14 +148,50 @@ final class MessageBridge {
 
     enum ReplyResult { case sent, copied }
 
+    /// O aviso do macOS some em uns 5 s. Assim que a pessoa mostra que vai responder, abre o campo "Responder" oficial
+    /// dele, que mantém o aviso na tela enquanto ela escreve no notch. `ok` falso: não dá para responder por aqui.
+    /// `typed` é o que ela já digitou e caiu no campo do macOS antes de o notch retomar o teclado.
+    func hold(_ m: IncomingMessage, done: @escaping (_ ok: Bool, _ typed: @escaping (@escaping (String) -> Void) -> Void) -> Void) {
+        queue.async {
+            let f = self.openField(m)
+            if f != nil { self.held.insert(m.id) }
+            DispatchQueue.main.async {
+                done(f != nil || m.bundleID == "com.apple.MobileSMS") { give in
+                    guard let f else { return }
+                    self.queue.asyncAfter(deadline: .now() + 0.12) {
+                        guard self.held.contains(m.id), let t = self.string(f, kAXValueAttribute), !t.isEmpty else { return }
+                        AXUIElementSetAttributeValue(f, kAXValueAttribute as CFString, "" as CFString)
+                        DispatchQueue.main.async { give(t) }
+                    }
+                }
+            }
+        }
+    }
+    /// Mouse parado no aviso do notch: mostra os detalhes do aviso do macOS, que assim não some sozinho.
+    func pin(_ m: IncomingMessage) {
+        queue.async {
+            guard !self.held.contains(m.id), let b = self.live(m), let a = self.actions(b).first(where: { Self.has($0, Self.detailWords) }) else { return }
+            AXUIElementPerformAction(b, a as CFString); self.held.insert(m.id)
+        }
+    }
+    /// Desistiu de responder: recolhe o aviso que `hold` ou `pin` seguraram; ele some sozinho e fica no histórico do macOS.
+    func release(_ m: IncomingMessage) {
+        queue.async {
+            guard self.held.remove(m.id) != nil, let b = self.live(m) else { return }
+            let all = self.actions(b)
+            if let a = all.first(where: { Self.has($0, Self.hideWords) }) ?? all.first(where: { Self.has($0, Self.closeWords) }) { AXUIElementPerformAction(b, a as CFString) }
+        }
+    }
+
     func reply(to m: IncomingMessage, text: String, done: @escaping (ReplyResult) -> Void) {
         queue.async {
             var r = ReplyResult.copied
-            if let b = self.banners[m.id], self.replyInBanner(b, text) { r = .sent }
+            if self.replyInBanner(m, text) { r = .sent }
             else if m.bundleID == "com.apple.MobileSMS", self.replyByScript(m.sender, text) { r = .sent }
-            self.banners[m.id] = nil
+            else if let b = self.live(m) { AXUIElementPerformAction(b, kAXPressAction as CFString) }      // clicar no aviso abre a conversa certa
+            self.banners[m.id] = nil; self.held.remove(m.id)
             DispatchQueue.main.async {
-                if r == .copied {
+                if r == .copied, Self.test == nil {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                     self.openApp(m.bundleID)
@@ -161,32 +206,50 @@ final class MessageBridge {
         NSWorkspace.shared.openApplication(at: u, configuration: .init())
     }
 
-    /// Aciona "Responder" no aviso do macOS, escreve no campo que aparece e aperta enviar.
-    private func replyInBanner(_ b: AXUIElement, _ text: String) -> Bool {
-        var names: CFArray?
-        guard AXUIElementCopyActionNames(b, &names) == .success, let list = names as? [String],
-              let act = list.first(where: { let l = $0.lowercased(); return l.contains("responder") || l.contains("reply") }) else { return false }
-        guard AXUIElementPerformAction(b, act as CFString) == .success else { return false }
-        for _ in 0..<12 {
-            usleep(120_000)
-            let app = AXUIElementCreateApplication(pidOf(b))
-            var field: AXUIElement?
-            for w in children(app, kAXWindowsAttribute) { field = field ?? find(w, 0) { self.string($0, kAXRoleAttribute).map { $0 == kAXTextFieldRole || $0 == kAXTextAreaRole } ?? false } }
-            guard let field else { continue }
-            guard AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString) == .success else { return false }
-            usleep(120_000)
-            // confere que o texto entrou antes de enviar
-            guard string(field, kAXValueAttribute) == text else { return false }
-            for w in children(app, kAXWindowsAttribute) {
-                if let send = find(w, 0, { e in
-                    guard self.string(e, kAXRoleAttribute) == kAXButtonRole else { return false }
-                    let t = ((self.string(e, kAXTitleAttribute) ?? "") + (self.string(e, kAXDescriptionAttribute) ?? "")).lowercased()
-                    return t.contains("enviar") || t.contains("send")
-                }) { return AXUIElementPerformAction(send, kAXPressAction as CFString) == .success }
-            }
-            return AXUIElementPerformAction(field, kAXConfirmAction as CFString) == .success
+    private var held: Set<UUID> = []          // só na fila: avisos que este app abriu e precisa soltar
+    private static let replyWords = ["responder", "reply", "répondre", "antworten", "rispondi"]
+    private static let sendWords = ["enviar", "send", "envoyer", "senden", "invia"]
+    private static let detailWords = ["mostrar detalhes", "show details", "afficher les détails", "details einblenden", "mostrar detalles", "mostra dettagli"]
+    private static let hideWords = ["ocultar detalhes", "hide details", "masquer les détails", "details ausblenden", "ocultar detalles", "nascondi dettagli"]
+    private static let closeWords = ["fechar", "close", "limpar", "clear", "fermer", "schließen", "cerrar", "chiudi"]
+    private static func has(_ s: String, _ words: [String]) -> Bool { let l = s.lowercased(); return words.contains { l.contains($0) } }
+
+    /// O aviso desta mensagem que está na tela agora. O macOS pode recriar o elemento, então vale o que está escrito nele.
+    private func live(_ m: IncomingMessage) -> AXUIElement? {
+        func same(_ b: AXUIElement) -> Bool { read(b).map { $0.0 == m.bundleID && $0.1 == m.sender && $0.2 == m.text } ?? false }
+        if let b = banners[m.id], same(b) { return b }
+        guard pid != 0 else { return nil }
+        let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 1)
+        var found: [AXUIElement] = []
+        for w in children(app, kAXWindowsAttribute) { collect(w, into: &found, depth: 0) }
+        return found.first(where: same)
+    }
+    private func field(in b: AXUIElement) -> AXUIElement? {
+        find(b, 0) { let r = self.string($0, kAXRoleAttribute); return r == kAXTextFieldRole || r == kAXTextAreaRole }
+    }
+    /// Campo de resposta do aviso, acionando "Responder" se ainda não estiver aberto.
+    private func openField(_ m: IncomingMessage) -> AXUIElement? {
+        guard let b = live(m) else { return nil }
+        if let f = field(in: b) { return f }
+        guard let act = actions(b).first(where: { Self.has($0, Self.replyWords) }) else { return nil }
+        AXUIElementPerformAction(b, act as CFString)          // às vezes devolve erro mesmo tendo aberto: vale o campo aparecer
+        for _ in 0..<25 {
+            usleep(100_000)
+            if let n = live(m), let f = field(in: n) { return f }
         }
-        return false
+        return nil
+    }
+
+    /// Escreve no campo do aviso, confere e aperta enviar. Só no aviso desta mensagem: nunca em outro.
+    private func replyInBanner(_ m: IncomingMessage, _ text: String) -> Bool {
+        guard let f = openField(m) else { return false }
+        guard AXUIElementSetAttributeValue(f, kAXValueAttribute as CFString, text as CFString) == .success else { return false }
+        usleep(150_000)
+        guard string(f, kAXValueAttribute) == text, let b = live(m) else { return false }
+        if let send = find(b, 0, { self.string($0, kAXRoleAttribute) == kAXButtonRole && Self.has((self.string($0, kAXTitleAttribute) ?? "") + (self.string($0, kAXDescriptionAttribute) ?? ""), Self.sendWords) }) {
+            return AXUIElementPerformAction(send, kAXPressAction as CFString) == .success
+        }
+        return AXUIElementPerformAction(f, kAXConfirmAction as CFString) == .success
     }
 
     /// iMessage pelo próprio app Mensagens. Nome e texto vão como argumentos (nunca dentro do script),
@@ -227,7 +290,7 @@ final class MessageBridge {
             let clean = Self.clean(desc), known = Self.apps.values.first { clean.lowercased().hasPrefix($0.lowercased()) } ?? "-"
             let mark = desc.unicodeScalars.first.map { $0.properties.isDefaultIgnorableCodePoint ? "U+" + String($0.value, radix: 16) : "-" } ?? "-"
             out += String(repeating: "  ", count: d) + [string(e, kAXRoleAttribute) ?? "?", string(e, kAXSubroleAttribute) ?? "-", "id=" + (string(e, kAXIdentifierAttribute) ?? "-"),
-                "stack=" + (string(e, "AXStackingIdentifier") ?? "-"), "desc=\(desc.count) app=\(known) marca=\(mark)", "valor=\((string(e, kAXValueAttribute) ?? "").count)"].joined(separator: " ") + "\n"
+                "stack=" + (string(e, "AXStackingIdentifier") ?? "-"), "desc=\(desc.count) app=\(known) marca=\(mark)", "valor=\((string(e, kAXValueAttribute) ?? "").count)", "ações=" + actions(e).map { $0.components(separatedBy: "\n")[0] }.joined(separator: "/")].joined(separator: " ") + "\n"
             for c in children(e, kAXChildrenAttribute) { walk(c, d + 1) }
         }
         for w in children(app, kAXWindowsAttribute) { walk(w, 1) }
@@ -239,9 +302,47 @@ final class MessageBridge {
         String(String.UnicodeScalarView(s.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint })).trimmingCharacters(in: .whitespaces)
     }
 
+    static let testTap = Notification.Name("nf.teste.toque")
+    /// `--teste-responder p1,h2,s8` com o AvisoTeste: 1 s depois de chegar o aviso para o mouse, aos 2 s clica em responder, aos 8 s envia ("r8" desiste).
+    private static let test = CommandLine.arguments.firstIndex(of: "--teste-responder").map { CommandLine.arguments[$0 + 1].split(separator: ",") }
+    private func runTest(_ m: IncomingMessage) {
+        guard m.bundleID == "com.raul.avisoteste", let f = Self.trace else { return }
+        let t0 = Date()
+        func note(_ s: String) {
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-", key = NSApp.keyWindow != nil
+            queue.async {
+                let a = AXUIElementCreateApplication(self.pid); self.trace(a, 0, f)
+                let b = self.live(m), line = String(format: "## %.1f ", -t0.timeIntervalSinceNow) + "\(m.text) \(s) | naTela=\(b != nil) campo=\(b.flatMap { self.field(in: $0) } != nil) tecladoNoNotch=\(key) frente=\(front)\n"
+                if let h = FileHandle(forWritingAtPath: f) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+            }
+        }
+        for step in Self.test ?? [] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(step.dropFirst()) ?? 0)) {
+                switch step.first {
+                case "u": NotificationCenter.default.post(name: Self.testTap, object: nil); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("clicou em Responder") }
+                case "e": NotificationCenter.default.post(name: Self.testTap, object: "Pela interface: ação"); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("clicou em Enviar") }
+                case "p": self.pin(m); note("parou o mouse")
+                case "h":
+                    AlertCenter.shared.replying = true
+                    self.hold(m) { ok, typed in
+                        NSApp.windows.first { $0 is NotchPanel }?.makeKey(); typed { note("digitado antes: \($0.count) letras") }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { note("segurou=\(ok)") }
+                    }
+                case "s": note("antes de enviar"); self.reply(to: m, text: "Olá, “teste” 👋 \(m.text)") { note("resultado=\($0)"); AlertCenter.shared.dismiss() }
+                case "r": self.release(m); AlertCenter.shared.dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("desistiu") }
+                default: note("agora")
+                }
+            }
+        }
+    }
+
     // MARK: utilidades AX
 
-    private func pidOf(_ e: AXUIElement) -> pid_t { var p: pid_t = 0; AXUIElementGetPid(e, &p); return p }
+    private func actions(_ e: AXUIElement) -> [String] {
+        var n: CFArray?
+        return AXUIElementCopyActionNames(e, &n) == .success ? n as? [String] ?? [] : []
+    }
+
     private func find(_ e: AXUIElement, _ depth: Int, _ ok: (AXUIElement) -> Bool) -> AXUIElement? {
         guard depth < 10 else { return nil }
         if ok(e) { return e }

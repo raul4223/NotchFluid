@@ -14,7 +14,7 @@ struct MirrorWidget: View {
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "web.camera").font(.system(size: 28, weight: .regular))
-                            Text("Espelho").font(.system(size: 12, weight: .semibold))
+                            Text(L("Espelho")).font(.system(size: 12, weight: .semibold))
                         }
                         .foregroundStyle(.white.opacity(0.85))
                         .transition(.opacity)
@@ -26,7 +26,7 @@ struct MirrorWidget: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             if cam.denied {
-                Text("Permita a câmera em Ajustes do Sistema")
+                Text(L("Permita a câmera em Ajustes do Sistema"))
                     .font(.system(size: 9)).multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 6)
             }

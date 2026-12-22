@@ -22,17 +22,17 @@ enum DebugScenes {
                 case "ask":
                     c.show(.ask(AgentAsk(id: UUID(), kind: .claude, project: "meu-site", body: .questions([
                         .init(text: "Como você quer a página inicial?", header: "Estilo", options: [
-                            .init(label: "Minimalista", detail: "Poucos elementos, muito espaço"), .init(label: "Colorida", detail: "Fotos grandes e cores fortes"),
+                            .init(label: L("Minimalista"), detail: L("Poucos elementos, muito espaço")), .init(label: "Colorida", detail: L("Fotos grandes e cores fortes")),
                             .init(label: "Editorial", detail: "Texto em destaque, como revista")], multi: false),
                         .init(text: "Quais seções entram?", header: "Seções", options: [.init(label: "Preços", detail: ""), .init(label: "Contato", detail: "")], multi: true)]))))
                 case "permission":
                     c.show(.ask(AgentAsk(id: UUID(), kind: .codex, project: "loja", body: .permission(tool: "shell", detail: "npm run build && npm test"))))
                 case "brightness": c.show(.level(.brightness, value: 0.4, muted: false))
-                case "battery": c.show(.battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: "Carga completa", low: false, product: 0x2024))
-                case "low": c.show(.battery(name: "Magic Keyboard", icon: "keyboard.fill", percent: 9, detail: "Bateria fraca", low: true, product: 0x029C))
+                case "battery": c.show(.battery(name: "AirPods Pro", icon: "airpods.pro", percent: 100, detail: L("Carga completa"), low: false, product: 0x2024))
+                case "low": c.show(.battery(name: "Magic Keyboard", icon: "keyboard.fill", percent: 9, detail: L("Bateria fraca"), low: true, product: 0x029C))
                 case "download": if let f = value("--file") { c.show(.download(url: URL(fileURLWithPath: f), size: DownloadWatcher.size(of: URL(fileURLWithPath: f)))) }
                 default:
-                    c.show(.message(IncomingMessage(bundleID: "com.apple.MobileSMS", sender: "Ana", text: "Vamos almoçar amanhã?")))
+                    c.show(.message(IncomingMessage(bundleID: "com.apple.MobileSMS", sender: L("Ana"), text: L("Vamos almoçar amanhã?"))))
                     if k == "reply" { after(0.8) { c.replying = true } }
                 }
             }
