@@ -312,7 +312,7 @@ private struct QueueRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if over, action != nil { Image(systemName: "play.fill").font(.system(size: large ? 13 : 10)).foregroundStyle(.white.opacity(0.8)) }
+            if over, action != nil { Image(systemName: "play.fill").font(.system(size: large ? 13 : 10)).foregroundStyle(.white.opacity(0.8)).padding(.trailing, large ? 14 : 7) }
         }
         .padding(large ? 8 : 4)
         .background(RoundedRectangle(cornerRadius: large ? 14 : 9, style: .continuous).fill(.white.opacity(over && action != nil ? 0.1 : 0)))

@@ -197,11 +197,15 @@
 "Procurando a letra…" = "Looking for lyrics…";
 "Sem letra para esta música." = "No lyrics for this song.";
 "Sobre o artista" = "About the artist";
-"Para mostrar músicas e álbuns, o NotchFluid pergunta à busca pública do iTunes. Só o nome do artista é enviado." = "To show songs and albums, NotchFluid asks the public iTunes search. Only the artist’s name is sent.";
+"No Spotify, as músicas e os álbuns vêm da página pública do artista, sem login. Nos outros players, da busca do iTunes, que recebe só o nome dele." = "On Spotify, songs and albums come from the artist’s public page, no login. On other players, from the iTunes search, which gets only the name.";
 "Nada encontrado sobre %@." = "Nothing found about %@.";
 "este artista" = "this artist";
 "Mais ouvidas" = "Top songs";
 "Abrir no Apple Music" = "Open in Apple Music";
+"Tocar no Spotify" = "Play in Spotify";
+"Tocar no YouTube" = "Play on YouTube";
+"Tocar no Música" = "Play in Music";
+"%@ ouvintes mensais" = "%@ monthly listeners";
 "Álbuns" = "Albums";
 "Galeria do Recanto" = "Home Gallery";
 "%@ não cabe. Tire um widget para abrir espaço." = "%@ doesn’t fit. Remove a widget to make room.";
@@ -379,7 +383,7 @@
 "Buscar letras na internet" = "Look up lyrics online";
 "Buscar músicas e álbuns do artista" = "Look up the artist’s songs and albums";
 "Mostrar a lista de reprodução do player" = "Show the player’s playlist";
-"As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele. A lista vem da página pública dela no Spotify ou no YouTube, sem login." = "Lyrics come from LRCLIB, which gets only the title, artist, album and length. Artist info comes from the iTunes search, which gets only the name. The playlist comes from its public page on Spotify or YouTube, no login.";
+"As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da página pública dele no Spotify ou da busca do iTunes, que recebe só o nome. A lista vem da página pública dela no Spotify ou no YouTube, sem login." = "Lyrics come from LRCLIB, which gets only the title, artist, album and length. Artist info comes from their public Spotify page or the iTunes search, which gets only the name. The playlist comes from its public page on Spotify or YouTube, no login.";
 "Abrir com ⌥⌘P ou clicando na capa" = "Open with ⌥⌘P or by clicking the cover";
 "Abrir agora" = "Open now";
 "Capas animadas do Apple Music" = "Apple Music animated covers";
@@ -438,8 +442,8 @@
 "O que usa a internet" = "What uses the internet";
 "Letras (LRCLIB)" = "Lyrics (LRCLIB)";
 "Envia título, artista, álbum e duração da música." = "Sends the song’s title, artist, album and length.";
-"Artista (busca do iTunes)" = "Artist (iTunes search)";
-"Envia só o nome do artista." = "Sends only the artist’s name.";
+"Artista (Spotify e iTunes)" = "Artist (Spotify and iTunes)";
+"No Spotify, pede as páginas públicas da faixa e do artista. Nos outros, envia só o nome do artista. Ao tocar pelo YouTube, busca a música lá." = "On Spotify, requests the public track and artist pages. On other players, sends only the artist’s name. Playing through YouTube searches for the song there.";
 "Lista de reprodução (Spotify e YouTube)" = "Playlist (Spotify and YouTube)";
 "Pede a página pública da lista e as capas, sem login nem cookies." = "Requests the list’s public page and covers, no login or cookies.";
 "Desligado" = "Off";

@@ -61,7 +61,7 @@ O app só usa a internet para:
 |---|---|:---:|
 | Atualizações (GitHub) | nada além do pedido da versão mais nova | ✓ |
 | Letras (LRCLIB) | título, artista, álbum e duração da música | ✓ |
-| Mais do artista (iTunes) | nome do artista | ✓ (vem desligado) |
+| Mais do artista (Spotify e iTunes) | no Spotify, os endereços da faixa e do artista; nos outros, o nome do artista (e a busca da música no YouTube, se você tocar por ele) | ✓ (vem desligado) |
 | Lista de reprodução (Spotify e YouTube) | o endereço da lista, do vídeo e das faixas, sem login nem cookies | ✓ (vem desligado) |
 | Spotify Connect | o que a API oficial do Spotify pede para ler aparelhos e fila; o acesso fica nas Chaves do Mac | ✓ (só se você conectar) |
 | Capas animadas (Apple Music) | título, artista e álbum da música | ✓ (vem desligado) |

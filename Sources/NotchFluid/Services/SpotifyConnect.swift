@@ -174,6 +174,12 @@ final class SpotifyConnect: ObservableObject {
         }
     }
 
+    /// Toca pela conta conectada. `uris` = faixas em ordem; `context` = um álbum. Chamar fora da main.
+    func play(uris: [String] = [], context: String? = nil) -> Bool {
+        guard connected else { return false }
+        return q.sync { (200..<300).contains(call("PUT", "/me/player/play", body: context.map { ["context_uri": $0] } ?? ["uris": uris]).0) }
+    }
+
     /// As próximas músicas, na ordem em que vão tocar. Chamar fora da main.
     func queue(after title: String) -> [QueueItem]? {
         q.sync {

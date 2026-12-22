@@ -234,7 +234,7 @@ struct SettingsView: View {
             Toggle(L("Buscar letras na internet"), isOn: $prefs.onlineLyrics)
             Toggle(L("Buscar músicas e álbuns do artista"), isOn: $prefs.onlineArtist)
             Toggle(L("Mostrar a lista de reprodução do player"), isOn: $prefs.onlineQueue)
-            note(L("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da busca do iTunes e recebe só o nome dele. A lista vem da página pública dela no Spotify ou no YouTube, sem login."))
+            note(L("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da página pública dele no Spotify ou da busca do iTunes, que recebe só o nome. A lista vem da página pública dela no Spotify ou no YouTube, sem login."))
         }
         SpotifySection()
         SettingsCard(L("Tela cheia")) {
@@ -380,7 +380,7 @@ struct SettingsView: View {
         }
         SettingsCard(L("O que usa a internet")) {
             Toggle(L("Letras (LRCLIB)"), isOn: $prefs.onlineLyrics); note(L("Envia título, artista, álbum e duração da música."))
-            Toggle(L("Artista (busca do iTunes)"), isOn: $prefs.onlineArtist); note(L("Envia só o nome do artista."))
+            Toggle(L("Artista (Spotify e iTunes)"), isOn: $prefs.onlineArtist); note(L("No Spotify, pede as páginas públicas da faixa e do artista. Nos outros, envia só o nome do artista. Ao tocar pelo YouTube, busca a música lá."))
             Toggle(L("Lista de reprodução (Spotify e YouTube)"), isOn: $prefs.onlineQueue); note(L("Pede a página pública da lista e as capas, sem login nem cookies."))
             HStack { Text("Spotify Connect"); Spacer(); Text(SpotifyConnect.shared.connected ? L("Conectado") : L("Desligado")).foregroundStyle(.secondary) }; note(L("Só se você conectar sua conta em Música: lê os aparelhos e a fila. O acesso fica nas Chaves deste Mac."))
             Toggle(L("Capas animadas (Apple Music)"), isOn: $prefs.motionCover); note(L("Envia título, artista e álbum da música para achar a capa."))

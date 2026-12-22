@@ -24,6 +24,8 @@ final class QueueService: ObservableObject {
     @Published private(set) var list: PlaylistInfo?
     /// Este player tem lista, mas a pessoa ainda não ligou a busca.
     @Published private(set) var canOffer = false
+    /// Teste: finge que o som vem deste app.
+    static let testBundle = CommandLine.arguments.firstIndex(of: "--queue-from").map { CommandLine.arguments[$0 + 1] }
     private var users = 0
     private var token = 0
     private let queue = DispatchQueue(label: "nf.queue", qos: .userInitiated)
@@ -51,7 +53,7 @@ final class QueueService: ObservableObject {
         let t = token
         loading = upNext.isEmpty
         let np = NowPlayingService.shared
-        let fake = CommandLine.arguments.firstIndex(of: "--queue-from").map { CommandLine.arguments[$0 + 1] }      // teste: finge que o som vem deste app
+        let fake = Self.testBundle
         let bundle = fake ?? np.sourceBundleID, title = np.title, artist = np.artist, allowed = Prefs.shared.onlineQueue
         queue.async {
             var items: [QueueItem] = []

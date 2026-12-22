@@ -357,9 +357,9 @@ private struct ArtistPanel: View {
                 VStack(spacing: 14) {
                     Image(systemName: "music.microphone").font(.system(size: 34)).foregroundStyle(.white.opacity(0.6))
                     Text(L("Sobre o artista")).font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                    Text(L("Para mostrar músicas e álbuns, o NotchFluid pergunta à busca pública do iTunes. Só o nome do artista é enviado."))
+                    Text(L("No Spotify, as músicas e os álbuns vêm da página pública do artista, sem login. Nos outros players, da busca do iTunes, que recebe só o nome dele."))
                         .font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
-                    GlassCapsuleButton(tint: .white.opacity(0.25)) { prefs.onlineArtist = true; s.load(p.artist) } label: {
+                    GlassCapsuleButton(tint: .white.opacity(0.25)) { prefs.onlineArtist = true; load() } label: {
                         Text(L("Ativar")).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 24).padding(.vertical, 9)
                     }
                 }
@@ -369,20 +369,18 @@ private struct ArtistPanel: View {
             else { list }
         }
         .background(PanelBack())
-        .onAppear { s.load(p.artist) }
-        .onChange(of: p.artist) { _, a in s.load(a) }
+        .onAppear { load() }
+        .onChange(of: p.artist) { load() }
+        .onChange(of: p.sourceBundleID) { load() }
     }
+    private func load() { s.load(p.artist, from: QueueService.testBundle ?? p.sourceBundleID) }
     private var list: some View {
         ScrollView {
+            header
             VStack(alignment: .leading, spacing: 14) {
-                VStack(spacing: 3) {
-                    Text(s.name).font(.system(size: 26, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                    Text(s.genre).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 12)
                 Text(L("Mais ouvidas")).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                 ForEach(s.songs) { i in
-                    Button { open(i) } label: {
+                    Button { s.play(i, album: false) } label: {
                         HStack(spacing: 12) {
                             art(i, 44)
                             VStack(alignment: .leading, spacing: 2) {
@@ -395,14 +393,14 @@ private struct ArtistPanel: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).help(L("Abrir no Apple Music"))
+                    .buttonStyle(.plain).help(s.hint)
                 }
                 if !s.albums.isEmpty {
                     Text(L("Álbuns")).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(.top, 4)
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(s.albums) { a in
-                                Button { open(a) } label: {
+                                Button { s.play(a, album: true) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
                                         art(a, 112)
                                         Text(a.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
@@ -417,14 +415,35 @@ private struct ArtistPanel: View {
                     .scrollIndicators(.never)
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+    }
+    /// Foto do artista de ponta a ponta, sumindo no painel, com o nome por cima; sem foto, só o nome.
+    @ViewBuilder private var header: some View {
+        let names = VStack(alignment: s.photo == nil ? .center : .leading, spacing: 3) {
+            Text(s.name).font(.system(size: s.photo == nil ? 26 : 34, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(s.photo == nil ? .center : .leading)
+            Text(s.subtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+        }
+        if let u = s.photo {
+            Color.white.opacity(0.05).frame(height: 270)
+                .overlay(alignment: .top) {
+                    AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.35))) { i in
+                        if let i = i.image { i.resizable().scaledToFill() } else { Color.clear }
+                    }
+                    .frame(height: 270, alignment: .top)
+                }
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .bottomLeading) { names.shadow(color: .black.opacity(0.55), radius: 8, y: 1).padding(.horizontal, 20).padding(.bottom, 14) }
+        } else {
+            names.frame(maxWidth: .infinity).padding(.top, 32).padding(.bottom, 12)
+        }
     }
     private func art(_ i: ArtistSong, _ s: CGFloat) -> some View {
         AsyncImage(url: i.art) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.1) }
             .frame(width: s, height: s).clipShape(RoundedRectangle(cornerRadius: s * 0.16, style: .continuous))
     }
-    private func open(_ i: ArtistSong) { if let l = i.link { FullscreenPlayer.shared.hide(); NSWorkspace.shared.open(l) } }
 }
