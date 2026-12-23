@@ -68,32 +68,46 @@ final class AudioOutput: ObservableObject {
     }
 
     /// Volume 0…1 de um dispositivo (padrão: o atual). `silent` = não mostrar o aviso no notch.
-    func setVolume(_ v: Double, of device: AudioObjectID? = nil, silent: Bool = true) {
+    /// Devolve false se o Core Audio recusar; aí o nível mostrado não muda.
+    @discardableResult
+    func setVolume(_ v: Double, of device: AudioObjectID? = nil, silent: Bool = true) -> Bool {
         let id = device ?? currentID
         var val = Float32(min(max(v, 0), 1))
         var a = addr(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
         if silent { quiet() }
-        AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &val)
+        guard AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &val) == noErr else { return false }
         if id == currentID, muted, val > 0 { setMuted(false, silent: silent) }
         if let i = devices.firstIndex(where: { $0.id == id }) { devices[i].volume = Double(val) }
         if id == currentID { volume = Double(val) }
+        return true
     }
 
-    func setMuted(_ m: Bool, silent: Bool = true) {
+    @discardableResult
+    func setMuted(_ m: Bool, silent: Bool = true) -> Bool {
         var a = addr(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
         var v: UInt32 = m ? 1 : 0
         if silent { quiet() }
-        AudioObjectSetPropertyData(currentID, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v)
+        guard AudioObjectSetPropertyData(currentID, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr else { return false }
         muted = m
+        return true
     }
 
     /// Teclas de volume (quando o NotchFluid as assume): muda e mostra no notch.
-    func step(_ delta: Double) {
-        quiet()
-        setVolume(volume + delta, silent: true)
+    /// false = não mudou nada; a tecla deve seguir para o macOS.
+    func step(_ delta: Double) -> Bool {
+        guard setVolume(volume + delta) else { return false }
         announce()
+        return true
     }
-    func toggleMute() { setMuted(!muted); announce() }
+    func toggleMute() -> Bool {
+        guard setMuted(!muted) else { return false }
+        announce()
+        return true
+    }
+    /// Confere direto no Core Audio qual é a saída atual, sem depender de o aviso de troca ter chegado.
+    func refreshIfStale() {
+        if let d = get(system, kAudioHardwarePropertyDefaultOutputDevice), d != currentID { reload() }
+    }
 
     private func quiet() { quietUntil = Date().addingTimeInterval(0.6) }
     private func announce() {

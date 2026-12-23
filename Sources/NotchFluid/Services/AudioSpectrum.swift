@@ -20,7 +20,11 @@ final class AudioSpectrum {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private let queue = DispatchQueue(label: "nf.audio.tap", qos: .userInteractive)
+    /// Liga e desliga a captura. Nunca é a fila que recebe o áudio: a thread do Core Audio entrega cada bloco com a
+    /// trava dela na mão, e `AudioDeviceStop` espera essa mesma trava. Numa fila só, os dois se esperam para sempre;
+    /// o Core Audio do app inteiro pode parar junto (visto com as teclas de volume: aviso no notch, som sem mudar).
+    let queue = DispatchQueue(label: "nf.audio.control", qos: .userInitiated)
+    private let ioQueue = DispatchQueue(label: "nf.audio.tap", qos: .userInteractive)
 
     // FFT
     private let n = 1024
@@ -38,6 +42,7 @@ final class AudioSpectrum {
     private static let debug = ProcessInfo.processInfo.environment["NF_LOG"] != nil
         || FileManager.default.fileExists(atPath: debugFile.path)
     private var dbg = 0
+    private(set) var blocks = 0          // blocos de áudio recebidos (teste)
 
     func acquire() {
         users += 1
@@ -92,7 +97,7 @@ final class AudioSpectrum {
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tapUID as String]],
         ]
         guard AudioHardwareCreateAggregateDevice(agg as CFDictionary, &aggID) == noErr else { stop(); return }
-        let st = AudioDeviceCreateIOProcIDWithBlock(&procID, aggID, queue) { [weak self] _, input, _, _, _ in
+        let st = AudioDeviceCreateIOProcIDWithBlock(&procID, aggID, ioQueue) { [weak self] _, input, _, _, _ in
             self?.consume(input)
         }
         guard st == noErr else { stop(); return }
@@ -104,14 +109,15 @@ final class AudioSpectrum {
         if aggID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggID); aggID = AudioObjectID(kAudioObjectUnknown) }
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID); tapID = AudioObjectID(kAudioObjectUnknown) }
         lock.lock(); levels = [0, 0, 0, 0]; hasSignal = false; lock.unlock()
-        smooth = [0, 0, 0, 0]
+        ioQueue.async { self.smooth = [0, 0, 0, 0] }
     }
 
-    // MARK: - análise (fila do tap)
+    // MARK: - análise (ioQueue)
 
     private func consume(_ list: UnsafePointer<AudioBufferList>) {
         let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
         guard let buf = abl.first, let data = buf.mData else { return }
+        blocks += 1
         let ch = max(Int(buf.mNumberChannels), 1)
         let frames = Int(buf.mDataByteSize) / (MemoryLayout<Float>.size * ch)
         let p = data.assumingMemoryBound(to: Float.self)

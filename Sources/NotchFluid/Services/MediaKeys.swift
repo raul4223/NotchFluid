@@ -59,12 +59,14 @@ final class MediaKeys {
         let audio = AudioOutput.shared
         switch key {
         case NX_KEYTYPE_SOUND_UP, NX_KEYTYPE_SOUND_DOWN:
+            if down { audio.refreshIfStale() }
             guard audio.canSetVolume, Prefs.shared.alertVolume else { return false }
-            if down { audio.step(key == NX_KEYTYPE_SOUND_UP ? unit : -unit) }
+            if down { return audio.step(key == NX_KEYTYPE_SOUND_UP ? unit : -unit) }
             return true
         case NX_KEYTYPE_MUTE:
+            if down { audio.refreshIfStale() }
             guard audio.canSetVolume, Prefs.shared.alertVolume else { return false }
-            if down && (e.data1 & 0x1) == 0 { audio.toggleMute() }
+            if down && (e.data1 & 0x1) == 0 { return audio.toggleMute() }
             return true
         case NX_KEYTYPE_BRIGHTNESS_UP, NX_KEYTYPE_BRIGHTNESS_DOWN:
             guard Prefs.shared.alertBrightness, Brightness.shared.value != nil else { return false }
