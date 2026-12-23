@@ -454,8 +454,8 @@ private struct FollowSection: View {
     @LState private var usage = LearnedLyrics.shared.usage()
     var body: some View {
         SettingsCard(L("Letra que acompanha a música (beta)")) {
-            Toggle(L("Sincronizar pelo som as letras que não têm tempo"), isOn: $prefs.lyricFollow).disabled(!prefs.onlineLyrics)
-            small(L("Quando a letra não é sincronizada, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e guarda só o tempo de cada linha. Da próxima vez ela já acompanha, sem ouvir de novo. Pular a música no meio descarta a tentativa."))
+            Toggle(L("Criar e sincronizar letras ouvindo a música"), isOn: $prefs.lyricFollow).disabled(!prefs.onlineLyrics)
+            small(L("Quando a música não tem letra, ou tem uma sem tempo, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e monta a letra completa, na ordem em que foi cantada. O que não está na letra original aparece em itálico, como foi ouvido. Da próxima vez ela já acompanha, sem ouvir de novo. Se você parar depois de 65%, essa parte fica guardada e o resto é completado na próxima vez."))
             small(L("Tudo acontece no seu Mac e só o player é ouvido. Pausa no modo de pouca energia. Ainda erra, principalmente em trechos que se repetem, e não ouve vídeos do navegador."))
             switch follow.status {
             case .needsLanguage(let n): HStack { Text(L("Esta música precisa do pacote de \(n) do macOS")); Spacer(); Button(L("Baixar")) { follow.downloadLanguage() } }

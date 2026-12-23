@@ -24,7 +24,7 @@ final class PlayerTap {
         let d = CATapDescription(stereoMixdownOfProcesses: ps)
         d.isPrivate = true; d.muteBehavior = mute ? .mutedWhenTapped : .unmuted; d.name = "NotchFluid lyrics"
         guard AudioHardwareCreateProcessTap(d, &tap) == noErr, tap != kAudioObjectUnknown else { return }
-        guard var asbd = Self.get(tap, kAudioTapPropertyFormat, AudioStreamBasicDescription()), let format = AVAudioFormat(streamDescription: &asbd),
+        guard var asbd = Self.get(tap, kAudioTapPropertyFormat, AudioStreamBasicDescription()),
               let uid = Self.get(tap, kAudioTapPropertyUID, "" as CFString),
               let dev = Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)),
               let out = Self.get(dev, kAudioDevicePropertyDeviceUID, "" as CFString) else { close(); return }
@@ -34,6 +34,9 @@ final class PlayerTap {
             kAudioAggregateDeviceTapAutoStartKey: true, kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: out as String]],
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: uid as String]]]
         guard AudioHardwareCreateAggregateDevice(desc as CFDictionary, &agg) == noErr else { close(); return }
+        // o tap declara a taxa dele (48 kHz), mas o som chega na taxa da saída; sem isto, em 44,1 kHz a música soaria acelerada
+        if let rate = Self.get(agg, kAudioDevicePropertyNominalSampleRate, Float64(0)), rate > 0 { asbd.mSampleRate = rate }
+        guard let format = AVAudioFormat(streamDescription: &asbd) else { close(); return }
         // junta 0,2 s de som por vez: entregar cada pedacinho do Core Audio (100 por segundo) custava mais que reconhecer
         let onAudio = onAudio, room = AVAudioFrameCount(format.sampleRate / 5), size = Int(format.streamDescription.pointee.mBytesPerFrame)
         var acc: AVAudioPCMBuffer?                  // só na fila `io`

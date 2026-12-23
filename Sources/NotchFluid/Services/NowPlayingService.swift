@@ -58,6 +58,27 @@ final class NowPlayingService: ObservableObject {
     private var stopped = false
     private var lastApp = ""
     private var hideWork: DispatchWorkItem?
+    private var artSource = "", artGone: DispatchWorkItem?
+
+    /// Ao pular um trecho, o player passa uns 2 s avisando a mesma música sem capa: a atual fica, e só sai se ela não
+    /// voltar. `source` nil = o aviso não falou da capa; vazio = disse que não tem.
+    private func setArtwork(_ art: NSImage?, _ color: Color?, source: String?, sameTrack: Bool) {
+        if let art, let source {
+            artGone?.cancel(); artGone = nil
+            if sameTrack, source == artSource, artwork != nil { return }       // a mesma de volta: não refaz a transição
+            artSource = source; artwork = art; if let color { artworkColor = color }
+            LyricFollower.log("capa nova")
+        } else if !hasTrack || (source != nil || artGone != nil) && !sameTrack {
+            clearArtwork()
+        } else if source != nil, artwork != nil, artGone == nil {
+            let w = DispatchWorkItem { [weak self] in self?.clearArtwork() }
+            artGone = w; DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+        }
+    }
+    private func clearArtwork() {
+        artGone?.cancel(); artGone = nil; artSource = ""
+        if artwork != nil { artwork = nil; LyricFollower.log("capa apagada") }
+    }
 
     private var res: URL? { Bundle.main.resourceURL }
 
@@ -130,9 +151,10 @@ final class NowPlayingService: ObservableObject {
         let rate = (o["rate"] as? Double) ?? (playing ? 1 : 0)
         let ts = (o["ts"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()
         // "artwork": "" = a ponte avisou que a mídia atual não tem capa → limpar a capa antiga
-        let artCleared = (o["artwork"] as? String)?.isEmpty == true
+        let artSource = art != nil ? o["artwork"] as? String : (o["artwork"] as? String).map { _ in "" }
         DispatchQueue.main.async {
-            if self.title != title || self.artist != artist {
+            let sameTrack = self.title == title && self.artist == artist
+            if !sameTrack {
                 QueueService.shared.trackChanged(title: title, artist: artist, previous: (self.title, self.artist, self.artwork))
             }
             let quality = Self.testQuality ?? (o["format"] as? [String: Any]).flatMap(Self.quality)
@@ -144,8 +166,7 @@ final class NowPlayingService: ObservableObject {
             if self.sourceBundleID != bundleID { self.sourceBundleID = bundleID }
             if self.isVideo != video { self.isVideo = video }
             if let icon { self.sourceIcon = icon; self.lastApp = app }
-            if let art { self.artwork = art; if let color { self.artworkColor = color } }
-            if !hasTrack || artCleared { self.artwork = nil }
+            self.setArtwork(art, color, source: artSource, sameTrack: sameTrack)
             self.album = album; self.duration = duration
             self.albumID = o["albumID"].map { "\($0)" }.flatMap { $0 == "0" ? nil : $0 } ?? ""
             self.anchorElapsed = elapsed; self.anchorDate = ts; self.rate = rate

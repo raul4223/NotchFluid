@@ -499,12 +499,17 @@
 "Desligado, a pergunta só vem ao notch quando você está em outro app. Ligado, ela vem sempre ao notch, e “Ver no app” a devolve." = "When off, questions come to the notch only while you’re in another app. When on, they always come to the notch, and “View in app” sends them back.";
 
 /* Letra que acompanha a música (beta) */
-"Beta · acompanhando pelo som" = "Beta · following along by ear";
+"Apagar esta letra?" = "Delete these lyrics?";
+"Apagar esta letra" = "Delete these lyrics";
+"Beta · letra feita pelo app" = "Beta · lyrics made by the app";
+"Criar a letra na próxima vez" = "Make the lyrics next time";
+"Apagar" = "Delete";
+"Beta · criando a letra para a próxima vez" = "Beta · making the lyrics for next time";
 "Baixar %@ para acompanhar a letra" = "Download %@ to follow the lyrics";
 "Baixando %@…" = "Downloading %@…";
 "Letra que acompanha a música (beta)" = "Lyrics that follow the song (beta)";
-"Sincronizar pelo som as letras que não têm tempo" = "Sync lyrics without timing by listening";
-"Quando a letra não é sincronizada, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e guarda só o tempo de cada linha. Da próxima vez ela já acompanha, sem ouvir de novo. Pular a música no meio descarta a tentativa." = "When lyrics aren’t synced, NotchFluid listens to the song from start to finish, once, and saves only the time of each line. Next time they follow along without listening again. Skipping partway discards the attempt.";
+"Criar e sincronizar letras ouvindo a música" = "Create and sync lyrics by listening to the song";
+"Quando a música não tem letra, ou tem uma sem tempo, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e monta a letra completa, na ordem em que foi cantada. O que não está na letra original aparece em itálico, como foi ouvido. Da próxima vez ela já acompanha, sem ouvir de novo. Se você parar depois de 65%, essa parte fica guardada e o resto é completado na próxima vez." = "When a song has no lyrics, or has them without timing, NotchFluid listens to the song from start to finish, once, and builds the full lyrics, in the order they were sung. Anything missing from the original lyrics appears in italics, as it was heard. Next time they follow along without listening again. If you stop after 65%, that part is kept and the rest is completed next time.";
 "Tudo acontece no seu Mac e só o player é ouvido. Pausa no modo de pouca energia. Ainda erra, principalmente em trechos que se repetem, e não ouve vídeos do navegador." = "Everything happens on your Mac and only the player is heard. Pauses in Low Power Mode. It still makes mistakes, mostly in parts that repeat, and doesn’t listen to browser videos.";
 "Esta música precisa do pacote de %@ do macOS" = "This song needs the macOS %@ language pack";
 "Baixar" = "Download";

@@ -213,10 +213,12 @@ private struct LyricsOrEmpty: View {
     @ObservedObject var lyrics = LyricsService.shared
     @ObservedObject var p = NowPlayingService.shared
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject private var follow = LyricFollower.shared
     var body: some View {
-        if lyrics.available { LyricsPanel() }
+        if lyrics.available || follow.shown != nil || !follow.draft.isEmpty { LyricsPanel() }
         else if !prefs.onlineLyrics { PanelEmpty(icon: "quote.bubble", text: L("A busca de letras está desligada em Ajustes › Privacidade.")) }
-        else { PanelEmpty(icon: "quote.bubble", text: lyrics.loading ? L("Procurando a letra…") : (p.hasTrack ? L("Sem letra para esta música.") : L("A letra aparece aqui."))) }
+        else if lyrics.declined { VStack(spacing: 0) { PanelEmpty(icon: "quote.bubble", text: L("Sem letra para esta música.")); AllowLyricsButton() } }
+        else { PanelEmpty(icon: "quote.bubble", text: lyrics.loading ? L("Procurando a letra…") : (follow.listening ? L("Beta · criando a letra para a próxima vez") : p.hasTrack ? L("Sem letra para esta música.") : L("A letra aparece aqui."))) }
     }
 }
 

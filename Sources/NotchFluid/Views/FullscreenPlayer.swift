@@ -98,13 +98,14 @@ struct FullscreenPlayerView: View {
     @StateObject private var backdrop = Backdrop()
     /// A última busca terminou sem letra. Enquanto procura a próxima, vale a resposta anterior, para a tela não ir e voltar.
     @LState private var noLyrics = false
+    @ObservedObject private var follow = LyricFollower.shared
     @AppStorage("fullscreenSide") private var sideID = "lyrics"
     @Namespace private var ns
     private var side: Side? { Side(rawValue: sideID) }
     /// Sem nada para mostrar ao lado, a capa e os controles ficam no meio da tela.
     private var centered: Bool { side == nil || (side == .lyrics && noLyrics) }
     private func checkLyrics() {
-        let gone = !lyrics.available && prefs.onlineLyrics
+        let gone = !lyrics.available && prefs.onlineLyrics && follow.shown == nil && follow.draft.isEmpty
         guard !lyrics.loading, gone != noLyrics else { return }
         withAnimation(.spring(response: 0.7, dampingFraction: 0.9)) { noLyrics = gone }
     }
@@ -132,7 +133,8 @@ struct FullscreenPlayerView: View {
                     round("arrow.down.right.and.arrow.up.left", L("Sair da tela cheia (Esc)")) { FullscreenPlayer.shared.hide() }
                     Spacer()
                     if side == .lyrics, noLyrics, !lyrics.loading, p.hasTrack {
-                        Text(L("Sem letra para esta música.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).padding(.trailing, 8).transition(.opacity)
+                        if lyrics.declined { AllowLyricsButton(size: 13).padding(.trailing, 8) }
+                        else { Text(follow.listening ? L("Beta · criando a letra para a próxima vez") : L("Sem letra para esta música.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).padding(.trailing, 8).transition(.opacity) }
                     }
                     tabs
                 }
@@ -142,9 +144,10 @@ struct FullscreenPlayerView: View {
         }
         .ignoresSafeArea()
         .onAppear { backdrop.update(p.artwork) }
-        .onAppear { noLyrics = !lyrics.loading && !lyrics.available && prefs.onlineLyrics }
+        .onAppear { noLyrics = !lyrics.loading && !lyrics.available && prefs.onlineLyrics && follow.shown == nil && follow.draft.isEmpty }
         .onChange(of: lyrics.loading) { checkLyrics() }
         .onChange(of: lyrics.available) { checkLyrics() }
+        .onChange(of: follow.shown == nil && follow.draft.isEmpty) { checkLyrics() }
         .onChange(of: prefs.onlineLyrics) { checkLyrics() }
         .onReceive(p.$artwork) { backdrop.update($0) }
         .onAppear { motion.update() }
@@ -323,15 +326,17 @@ private struct BigLyrics: View {
     @ObservedObject private var follow = LyricFollower.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if lyrics.available { FollowNote(size: 13) }
+            if lyrics.available || follow.shown != nil || !follow.draft.isEmpty { FollowNote(size: 13) }
             text
         }
     }
     @ViewBuilder private var text: some View {
-        if !lyrics.available {
-            PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? L("A busca de letras está desligada em Ajustes › Privacidade.") : (lyrics.loading ? L("Procurando a letra…") : L("Sem letra para esta música.")), size: 16)
-        } else if !lyrics.synced, let i = follow.line {
-            Lines(lines: lyrics.lines, current: i).equatable()
+        if !lyrics.synced, let s = follow.shown {
+            Lines(lines: s.lines, current: s.current).equatable()
+        } else if !lyrics.available, !follow.draft.isEmpty {
+            DraftLines(lines: follow.draft, size: 21, bottom: 170).mask(Self.fade)
+        } else if !lyrics.available {
+            PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? L("A busca de letras está desligada em Ajustes › Privacidade.") : (lyrics.loading ? L("Procurando a letra…") : follow.listening ? L("Beta · criando a letra para a próxima vez") : L("Sem letra para esta música.")), size: 16)
         } else if lyrics.synced {
             TimelineView(.periodic(from: .now, by: p.isPlaying ? 0.2 : 3600)) { c in
                 Lines(lines: lyrics.lines, current: lyrics.index(at: p.position(at: c.date) + 0.15) ?? -1).equatable()
@@ -358,8 +363,8 @@ private struct BigLyrics: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                            Text(l.text.isEmpty ? "♪" : l.text).font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white.opacity(i == current ? 1 : (i < current ? 0.28 : 0.42)))
+                            Text(l.text.isEmpty ? "♪" : l.text).font(.system(size: 28, weight: .bold)).italic(l.guessed)
+                                .foregroundStyle(.white.opacity(i == current ? (l.guessed ? 0.8 : 1) : (i < current ? 0.28 : 0.42)))
                                 .scaleEffect(i == current ? 1 : 0.94, anchor: .leading)
                                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).id(i)
                                 .onTapGesture { if let t = l.time { NowPlayingService.shared.seek(to: t) } }

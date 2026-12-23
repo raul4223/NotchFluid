@@ -48,8 +48,10 @@ struct LyricsPanel: View {
         }
     }
     @ViewBuilder private var text: some View {
-        if !lyrics.synced, let i = follow.line {
-            SyncedLines(lines: lyrics.lines, current: i, color: p.artworkColor).equatable()
+        if !lyrics.synced, let s = follow.shown {
+            SyncedLines(lines: s.lines, current: s.current, color: p.artworkColor).equatable()
+        } else if !lyrics.available, !follow.draft.isEmpty {
+            DraftLines(lines: follow.draft, size: 13)
         } else if lyrics.synced {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                 let idx = lyrics.index(at: p.position(at: ctx.date)) ?? -1
@@ -74,10 +76,33 @@ struct LyricsPanel: View {
 struct FollowNote: View {
     var size: CGFloat = 10.5
     @ObservedObject private var follow = LyricFollower.shared
+    @ObservedObject private var lyrics = LyricsService.shared
+    @LState private var asking = CommandLine.arguments.contains("--test-asking")
     var body: some View {
+        Group {
+            if lyrics.own || follow.shown != nil { mine } else if lyrics.declined { AllowLyricsButton(size: size) } else { state }
+        }
+        .onChange(of: lyrics.own) { _, on in if !on { asking = false } }
+    }
+    /// A letra na tela foi feita pelo app: dá para apagar ali mesmo.
+    private var mine: some View {
+        HStack(spacing: 8) {
+            if asking {
+                label("trash", L("Apagar esta letra?"))
+                Button(L("Apagar")) { asking = false; lyrics.discardOwn() }.foregroundStyle(.red)
+                Button(L("Cancelar")) { asking = false }.foregroundStyle(.white.opacity(0.7))
+            } else {
+                label("waveform", L("Beta · letra feita pelo app"))
+                Button { asking = true } label: { Image(systemName: "trash").foregroundStyle(.white.opacity(0.6)).padding(4).contentShape(Rectangle()) }
+                    .help(L("Apagar esta letra")).accessibilityLabel(L("Apagar esta letra"))
+            }
+        }
+        .buttonStyle(.plain).font(.system(size: size, weight: .semibold)).frame(height: size + 8)
+    }
+    @ViewBuilder private var state: some View {
         switch follow.status {
         case .idle: EmptyView()
-        case .listening: label("waveform", L("Beta · acompanhando pelo som"))
+        case .listening: label("waveform", L("Beta · criando a letra para a próxima vez"))
         case .needsLanguage(let n):
             Button { follow.downloadLanguage() } label: { label("arrow.down.circle", L("Baixar \(n) para acompanhar a letra")).underline() }.buttonStyle(.plain)
         case .downloading(let n): label("arrow.down.circle", L("Baixando \(n)…"))
@@ -85,6 +110,35 @@ struct FollowNote: View {
     }
     private func label(_ icon: String, _ t: String) -> Text {
         Text("\(Image(systemName: icon)) \(t)").font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+    }
+}
+
+/// Depois de apagar: pedir para o app criar de novo.
+struct AllowLyricsButton: View {
+    var size: CGFloat = 10.5
+    var body: some View {
+        Button { LyricsService.shared.allowOwn() } label: {
+            Text("\(Image(systemName: "arrow.counterclockwise")) \(L("Criar a letra na próxima vez"))").underline()
+                .font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A letra nascendo: o que já foi ouvido, com o mais recente embaixo. Sem linha atual, porque chega atrasada.
+struct DraftLines: View {
+    let lines: [String], size: CGFloat
+    var bottom: CGFloat = 4          // folga para o verso mais novo não cair na faixa que esmaece
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: size * 0.4) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                    Text(l).font(.system(size: size, weight: .semibold)).italic().foregroundStyle(.white.opacity(0.6)).transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, size * 0.6).padding(.bottom, bottom)
+        }
+        .scrollIndicators(.never).defaultScrollAnchor(.bottom)
     }
 }
 
@@ -100,7 +154,7 @@ private struct SyncedLines: View, Equatable {
             ForEach(max(current - 1, 0)...min(max(current + 3, 0), max(lines.count - 1, 0)), id: \.self) { i in
                 let on = i == current
                 Text(lines.indices.contains(i) ? lines[i].text : "")
-                    .font(.system(size: on ? 17 : 13, weight: on ? .bold : .medium))
+                    .font(.system(size: on ? 17 : 13, weight: on ? .bold : .medium)).italic(lines.indices.contains(i) && lines[i].guessed)
                     .foregroundStyle(on ? .white : .white.opacity(i < current ? 0.3 : 0.5))
                     .shadow(color: on ? color.opacity(0.6) : .clear, radius: 8)
                     .lineLimit(2)

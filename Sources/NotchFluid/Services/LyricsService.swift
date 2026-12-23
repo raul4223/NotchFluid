@@ -2,7 +2,10 @@ import Foundation
 import SwiftUI
 
 /// Uma linha da letra (sincronizada: `time` em segundos; letra simples: time = nil).
-struct LyricLine: Equatable { let time: Double?; let text: String }
+struct LyricLine: Equatable {
+    let time: Double?, text: String
+    var guessed = false          // escrita pelo reconhecedor, fora da letra original: aparece mais discreta
+}
 
 /// Busca letras na LRCLIB (lrclib.net — base aberta, gratuita, sem chave). Envia só título/artista/álbum/duração.
 /// Ordem: busca exata (/api/get) → busca aberta (/api/search) escolhendo a duração mais próxima. Se só houver letra
@@ -13,10 +16,17 @@ final class LyricsService: ObservableObject {
     @Published private(set) var synced = false
     @Published private(set) var loading = false
     var available: Bool { !lines.isEmpty }
+    /// A base respondeu e não tem letra nenhuma desta música (nem diz que é instrumental): o app pode criar uma ouvindo.
+    private(set) var unwritten = false
+    /// A letra na tela foi feita pelo app (dá para apagar) / a pessoa apagou a desta música (dá para pedir de novo).
+    @Published private(set) var own = false
+    @Published private(set) var declined = false
+    /// A música ou a duração acabou de mudar e a resposta certa ainda não chegou (a letra na tela pode ser provisória).
+    private(set) var checking = false
 
     private var currentKey = "", currentTrack = TrackKey(title: "", artist: "", album: "", duration: 0), lengthChanges = 0
-    private var cache: [String: ([LyricLine], Bool)] = [:]
-    private var task: URLSessionDataTask?
+    private var cache: [String: ([LyricLine], Bool)] = [:], unwrittenKeys = Set<String>(), ownKeys = Set<String>()
+    private var task: URLSessionDataTask?, late: DispatchWorkItem?
 
     func update(title: String, artist: String, album: String, duration: Double) {
         let name = "\(title)|\(artist)"
@@ -24,18 +34,28 @@ final class LyricsService: ObservableObject {
         let same = currentKey.hasPrefix(name + "|")
         if same { guard duration > 0, abs(duration - currentTrack.duration) > 3, lengthChanges < 3 else { return }; lengthChanges += 1 } else { lengthChanges = 0 }
         let key = "\(name)|\(Int(duration.rounded()))", track = TrackKey(title: title, artist: artist, album: album, duration: duration)
-        currentKey = key; currentTrack = track
-        task?.cancel()
+        // na troca, o player manda o nome novo com a duração da música anterior e só corrige cerca de 1 s depois
+        let stale = !same && duration > 0 && !currentKey.isEmpty && duration == currentTrack.duration
+        currentKey = key; currentTrack = track; unwritten = false; checking = false
+        task?.cancel(); late?.cancel()
         guard !title.isEmpty, Prefs.shared.onlineLyrics else { loading = false; set([], false); return }
-        if let c = cache[key] { set(c.0, c.1); return }
-        set([], false)
-        if CommandLine.arguments.contains("--no-lyrics") { return }      // teste: música sem letra
-        loading = true
-        fetchExact(title: title, artist: artist, album: album, duration: duration) { [weak self] res in
+        if let c = cache[key] { unwritten = c.0.isEmpty && unwrittenKeys.contains(key); set(c.0, c.1); return }
+        if CommandLine.arguments.contains("--no-lyrics") { set([], false); return }      // teste: música sem letra
+        checking = true
+        // só corrigiu a duração: a letra que já está na tela fica até a resposta, para o painel não ir e voltar
+        if !same || lines.isEmpty { loading = true; set([], false) }
+        let go = { [weak self] in guard let self else { return }; self.fetch(key, track, title: title, artist: artist, album: album, duration: duration) }
+        guard stale else { go(); return }
+        let w = DispatchWorkItem(block: go)
+        late = w; DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
+    }
+
+    private func fetch(_ key: String, _ track: TrackKey, title: String, artist: String, album: String, duration: Double) {
+        fetchExact(title: title, artist: artist, album: album, duration: duration) { [weak self] res, instrumental in
             if let res, res.1 { self?.finish(key, track, res); return }
             // só letra comum: outra entrada da mesma versão pode ter a sincronizada
-            self?.fetchSearch(title: title, artist: artist, duration: duration, exactly: res == nil ? nil : track) { found in
-                self?.finish(key, track, found ?? res ?? ([], false))
+            self?.fetchSearch(title: title, artist: artist, duration: duration, exactly: res == nil ? nil : track) { found, none in
+                self?.finish(key, track, found ?? res ?? ([], false), unwritten: none && res == nil && !instrumental)
             }
         }
     }
@@ -48,26 +68,44 @@ final class LyricsService: ObservableObject {
     }
 
     /// As letras guardadas foram apagadas.
-    func reload() { cache = [:]; reset() }
+    func reload() { cache = [:]; ownKeys = []; reset() }
+
+    /// Apaga a letra que o app fez para a música atual; volta a comum, se houver.
+    func discardOwn() {
+        LearnedLyrics.shared.reject(currentTrack); LyricFollower.shared.drop()
+        cache[currentKey] = nil; ownKeys.remove(currentKey); reset()
+    }
+    /// Mudou de ideia: pode criar de novo quando a música tocar do começo.
+    func allowOwn() { LearnedLyrics.shared.forget(currentTrack); declined = false; LyricFollower.shared.update() }
 
     /// O app acabou de sincronizar esta letra ouvindo a música.
     func learned(_ lines: [LyricLine], for track: TrackKey) {
         cache = cache.filter { $0.value.1 }                  // relê do disco as que estavam sem tempo
-        if track == currentTrack, !synced { cache[currentKey] = (lines, true); set(lines, true) }
+        if track == currentTrack, !synced { unwritten = false; cache[currentKey] = (lines, true); ownKeys.insert(currentKey); set(lines, true) }
     }
 
-    private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool)) {
+    private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool), unwritten none: Bool = false) {
         DispatchQueue.main.async {
             var r = found
-            if !r.1, let l = LearnedLyrics.shared.lines(for: track) { r = (l, true) }
+            if !r.1, let l = LearnedLyrics.shared.lines(for: track) { r = (l, true); self.ownKeys.insert(key) } else { self.ownKeys.remove(key) }
             self.cache[key] = r
+            if none, r.0.isEmpty { self.unwrittenKeys.insert(key) }
             guard key == self.currentKey else { return }
-            self.loading = false
+            self.checking = false; self.unwritten = none && r.0.isEmpty
+            // com letra, `loading` muda depois: senão "Sem letra" pisca enquanto ela entra
+            if r.0.isEmpty { self.loading = false }
             self.set(r.0, r.1)
+            if self.loading { self.loading = false }
         }
     }
     private func set(_ l: [LyricLine], _ s: Bool) {
-        withAnimation(Anim.tab) { lines = l; synced = s }
+        if lines != l || synced != s {
+            LyricFollower.log("letra na tela: \(l.count) linhas, tempo \(s), procurando \(loading)")
+            withAnimation(Anim.tab) { lines = l; synced = s }
+        }
+        let mine = s && ownKeys.contains(currentKey), no = !s && !checking && LearnedLyrics.shared.isRejected(currentTrack)
+        if own != mine { own = mine }
+        if declined != no { declined = no }
         LyricFollower.shared.update()
     }
 
@@ -87,31 +125,35 @@ final class LyricsService: ObservableObject {
     /// `--lyrics-base URL`: servidor falso nos testes.
     private static let base = CommandLine.arguments.firstIndex(of: "--lyrics-base").map { CommandLine.arguments[$0 + 1] } ?? "https://lrclib.net/api/"
 
-    private func request(_ path: String, _ items: [URLQueryItem], _ done: @escaping (Any?) -> Void) {
+    private func request(_ path: String, _ items: [URLQueryItem], _ done: @escaping (_ json: Any?, _ answered: Bool) -> Void) {
         var c = URLComponents(string: Self.base + path)!
         c.queryItems = items
         var req = URLRequest(url: c.url!, timeoutInterval: 8)
         req.setValue("NotchFluid/1.0", forHTTPHeaderField: "User-Agent")
         task = URLSession.shared.dataTask(with: req) { data, resp, _ in
-            guard let data, (resp as? HTTPURLResponse)?.statusCode == 200 else { done(nil); return }
-            done(try? JSONSerialization.jsonObject(with: data))
+            let code = (resp as? HTTPURLResponse)?.statusCode
+            guard let data, code == 200, let o = try? JSONSerialization.jsonObject(with: data) else { done(nil, code == 404); return }
+            done(o, true)
         }
         task?.resume()
     }
 
     private func fetchExact(title: String, artist: String, album: String, duration: Double,
-                            _ done: @escaping (([LyricLine], Bool)?) -> Void) {
+                            _ done: @escaping (_ found: ([LyricLine], Bool)?, _ instrumental: Bool) -> Void) {
         var items = [URLQueryItem(name: "track_name", value: title), URLQueryItem(name: "artist_name", value: artist)]
         if !album.isEmpty { items.append(URLQueryItem(name: "album_name", value: album)) }
         if duration > 0 { items.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
-        request("get", items) { obj in done((obj as? [String: Any]).flatMap(Self.parse)) }
+        request("get", items) { obj, _ in
+            let o = obj as? [String: Any]
+            done(o.flatMap(Self.parse), o?["instrumental"] as? Bool ?? false)
+        }
     }
 
     /// `exactly`: aceita só letra sincronizada da mesma música, na mesma versão.
     private func fetchSearch(title: String, artist: String, duration: Double, exactly track: TrackKey? = nil,
-                             _ done: @escaping (([LyricLine], Bool)?) -> Void) {
+                             _ done: @escaping (_ found: ([LyricLine], Bool)?, _ none: Bool) -> Void) {
         let q = [artist, Self.clean(title)].filter { !$0.isEmpty }.joined(separator: " ")
-        request("search", [URLQueryItem(name: "q", value: q)]) { obj in
+        request("search", [URLQueryItem(name: "q", value: q)]) { obj, answered in
             let arr = (obj as? [[String: Any]]) ?? []
             // prefere letra sincronizada e duração mais próxima (±15 s quando há duração)
             let best = arr
@@ -127,7 +169,8 @@ final class LyricsService: ObservableObject {
                     return abs((($0["duration"] as? Double) ?? 0) - duration) < abs((($1["duration"] as? Double) ?? 0) - duration)
                 }
                 .first
-            done(best.flatMap(Self.parse))
+            let r = best.flatMap(Self.parse)
+            done(r, answered && r == nil && best == nil)      // achou, mas é instrumental: não é "sem letra"
         }
     }
 
