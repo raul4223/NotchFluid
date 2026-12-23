@@ -68,9 +68,14 @@ final class LearnedLyrics {
     static let shared = LearnedLyrics()
     struct Entry: Codable { var duration: Double; var lines: [String]; var times: [Double]; var failures: Int; var format: Int? = LearnedLyrics.format
         /// As de formato 2 que deram certo já estão na ordem cantada: valem, para não ouvir a música de novo.
-        var valid: Bool { format == LearnedLyrics.format || format == 2 && failures == 0 && until == nil && !lines.isEmpty }
+        var valid: Bool { format == LearnedLyrics.format || edited == true || format == 2 && failures == 0 && until == nil && !lines.isEmpty }
         /// `until`: só nas incompletas, até que segundo foi ouvida. `index`: a linha da letra original de cada item (-1 = fora dela).
         var until: Double? = nil, index: [Int]? = nil
+        /// Corrigida à mão: vale mais que qualquer outra, nunca é refeita nem sai na limpeza.
+        var edited: Bool? = nil
+        /// Letra que a pessoa colou. Sem `times`, ainda falta sincronizar; depois, vale como a corrigida.
+        var given: [String]? = nil
+        var kept: Bool { edited == true || given != nil && until == nil && !times.isEmpty }
     }
     /// 3 = letra completa, na ordem cantada e com o que não estava na original. As da 3.7 (sem formato) são ignoradas e refeitas.
     static let format = 3
@@ -111,7 +116,7 @@ final class LearnedLyrics {
         let old = closest(k)
         guard old == nil || old!.times.isEmpty || (old!.until ?? .infinity) < p.until else { return }
         put(Entry(duration: k.duration, lines: p.items.map { $0.text(lyrics) }, times: p.items.map { ($0.time * 100).rounded() / 100 },
-                  failures: old?.failures ?? 0, until: p.until, index: p.items.map(\.index)), k)
+                  failures: old?.failures ?? 0, until: p.until, index: p.items.map(\.index), given: old?.given), k)
         prune()
     }
 
@@ -119,9 +124,15 @@ final class LearnedLyrics {
     func gaveUp(on k: TrackKey) -> Bool { failures(on: k) >= Self.maxFailures }
     func failures(on k: TrackKey) -> Int { closest(k)?.failures ?? 0 }
 
-    func save(_ lines: [LyricLine], for k: TrackKey) {
+    func isEdited(_ k: TrackKey) -> Bool { k.duration > 0 && closest(k)?.kept == true }
+    /// A letra colada pela pessoa, sincronizada ou não.
+    func given(for k: TrackKey) -> [String]? { k.duration > 0 ? closest(k)?.given : nil }
+    func give(_ lines: [String], for k: TrackKey) { put(Entry(duration: k.duration, lines: [], times: [], failures: 0, given: lines), k); prune() }
+
+    func save(_ lines: [LyricLine], for k: TrackKey, edited: Bool = false) {
+        guard edited || !isEdited(k) else { return }
         put(Entry(duration: k.duration, lines: lines.map(\.text), times: lines.map { (($0.time ?? 0) * 100).rounded() / 100 }, failures: 0,
-                  index: lines.map { $0.guessed || $0.text == "♪" ? -1 : 0 }), k)
+                  index: lines.map { $0.guessed || $0.text == "♪" ? -1 : 0 }, edited: edited ? true : nil, given: edited ? nil : given(for: k)), k)
         prune()
     }
     /// Conta a falha sem perder o começo que já estava bom.
@@ -154,7 +165,12 @@ final class LearnedLyrics {
     private func prune() {
         let f = files()
         guard f.count > Self.limit else { return }
-        for x in f.sorted(by: { $0.date < $1.date }).prefix(f.count - Self.limit) { try? FileManager.default.removeItem(at: x.url) }
+        var extra = f.count - Self.limit
+        for x in f.sorted(by: { $0.date < $1.date }) where extra > 0 {
+            let all = (try? Data(contentsOf: x.url)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+            if all.contains(where: { $0.edited == true || $0.given != nil }) { continue }
+            try? FileManager.default.removeItem(at: x.url); extra -= 1
+        }
     }
     func usage() -> (songs: Int, bytes: Int) { let f = files(); return (f.count, f.reduce(0) { $0 + $1.size }) }
     func clear() { files().forEach { try? FileManager.default.removeItem(at: $0.url) } }

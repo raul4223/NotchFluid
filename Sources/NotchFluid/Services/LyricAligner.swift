@@ -111,6 +111,8 @@ struct LyricAligner {
         func transcribed(atLeast n: Int) -> Bool { sung.filter { $0.said != nil }.count >= n && confidence >= 0.6 }
         /// Sem exigir quanto da letra passou: para quem ouviu só uma parte da música.
         /// Com a letra quase toda cantada, um pouco mais de palavras mal ouvidas não põe em dúvida que é ela.
+        /// A pessoa colou a letra e disse que é esta: basta não ser a de outra música (nos testes, `known` até 0,09).
+        var trusted: Bool { lines >= 6 && words >= 0.6 && known >= 0.4 }
         var clear: Bool { lines >= 2 && words >= 0.8 && known >= 0.3 || lines >= 12 && words >= 0.7 && known >= 0.5 && covered >= 0.85 }
     }
 

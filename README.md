@@ -29,7 +29,7 @@ Isso vem desligado. Ao ligar em **Ajustes → Agentes**, o app acrescenta uma en
 ## O que mais ele faz
 
 - **Música:** capa, letra sincronizada, escolha da saída de som e player em tela cheia, com capas animadas do Apple Music quando o álbum tem uma. Mostra o selo Dolby Atmos ou Lossless quando o app Música informa o formato.
-- **Letra que acompanha a música (beta):** quando a música não tem letra, ou tem uma sem tempo, o app ouve o player uma vez, no próprio Mac, e monta a letra completa na ordem cantada para a próxima vez. O que não estava na letra original aparece em itálico, como foi ouvido. Vem desligado; ligue em **Ajustes → Música**. O som não é gravado nem enviado.
+- **Letra que acompanha a música (beta):** quando a música não tem letra, ou tem uma sem tempo, o app ouve o player uma vez, no próprio Mac, e monta a letra completa na ordem cantada para a próxima vez. O que não estava na letra original aparece em itálico, como foi ouvido. Dá para corrigir verso a verso ou colar a letra completa, e o app só acha os tempos. Vem desligado; ligue em **Ajustes → Música**. O som não é gravado nem enviado.
 - **Lista de reprodução:** as próximas músicas do Apple Music, do Spotify, do YouTube e do YouTube Music (no Chrome, Safari e similares). No Spotify e no YouTube, a lista precisa ser pública.
 - **Spotify Connect (opcional):** toque no Echo, na TV ou no celular e veja a fila na ordem certa, mesmo no aleatório. Exige conta Premium e um Client ID seu, criado no painel do Spotify; o passo a passo está em **Ajustes → Música**.
 - **Calendário:** agenda, semana ou mês, com lembretes e criação de eventos.

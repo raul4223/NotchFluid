@@ -28,6 +28,30 @@ final class LyricFollower: ObservableObject {
         clearDraft(); schedule(); setStatus(.idle)
     }
 
+    /// A pessoa colou a letra da música que está tocando. Se ela já vinha sendo ouvida desde o começo, aproveita.
+    func swap(_ lines: [String], for key: TrackKey) {
+        guard let s = session, s.key == key, part == nil else { drop(); return }
+        s.swap(lines); clearDraft()
+        Task { @MainActor in
+            guard let l = await Self.locale(for: lines), l.language.languageCode != s.locale.language.languageCode, self.session === s else { return }
+            self.drop()                     // vinha ouvindo em outro idioma: não serve
+        }
+    }
+    /// Encaixa a letra nos tempos já guardados desta música, sem ouvir de novo. nil = não combina com o que foi ouvido.
+    static func fit(_ lines: [String], to old: [LyricLine], duration: Double) -> [LyricLine]? {
+        var a = LyricAligner(lines: lines)
+        for (i, l) in old.enumerated() where l.text != "♪" {
+            let ws = l.text.split(separator: " "), n = Double(max(l.text.count, 1)), t = l.time ?? 0
+            let span = min((i + 1 < old.count ? old[i + 1].time ?? duration : duration) - t, max(1, n * 0.09))
+            var c = 0.0, hs: [LyricAligner.Heard] = []
+            for w in ws { for x in LyricAligner.split(String(w)) { hs.append(.init(word: x, time: t + span * c / n)) }; c += Double(w.count) + 1 }
+            a.add(hs)
+        }
+        let t = a.timeline()
+        guard t.trusted else { return nil }
+        return FollowSession.sungLines(t, until: duration, given: true).map { $0.line(lines) }
+    }
+
     /// Só vale ouvir desde o começo, ou de onde a parte guardada termina.
     private static let startLimit = 15.0
     /// Quanto falta para o fim e já conta como ouvida inteira (o crossfade dos players come até 12 s).
@@ -98,7 +122,7 @@ final class LyricFollower: ObservableObject {
             let p = NowPlayingService.shared, l = LyricsService.shared
             guard self.session == nil, p.isPlaying, l.available || l.unwritten, !l.synced, l.lines.map(\.text) == lines, self.canStart(at: p.position() - 3),
                   TrackKey(title: p.title, artist: p.artist, album: p.album, duration: p.duration) == key else { return }
-            let s = FollowSession(key: key, lines: lines, locale: locale, bundle: bundle)
+            let s = FollowSession(key: key, lines: lines, locale: locale, bundle: bundle, given: LearnedLyrics.shared.given(for: key) != nil)
             if lines.isEmpty {
                 self.draftKey = key; self.draft = self.part?.items.map { $0.text([]) } ?? []
                 s.onText = { [weak self, weak s] new in
@@ -167,7 +191,7 @@ final class LyricFollower: ObservableObject {
         s.finish(until: until, whole: whole, resumed: before != nil) { [weak self] sung, heard in
             defer { if self?.draftKey == key { self?.clearDraft() } }      // só depois de a letra pronta entrar no lugar
             Self.log("fim em \(pos): inteira \(whole), aproveitou \(sung != nil), ouviu \(heard)")
-            guard let sung else { if whole, heard { LearnedLyrics.shared.fail(key) }; return }       // ouviu, mas não deu para confiar
+            guard let sung else { if whole, heard { LearnedLyrics.shared.fail(key); LyricsService.shared.checkFit() }; return }       // ouviu, mas não deu para confiar
             let all = before?.joined(sung) ?? sung
             if whole {
                 let lines = all.map { $0.line(s.lines) }
@@ -232,8 +256,11 @@ final class LyricFollower: ObservableObject {
 
 /// Uma música sendo ouvida.
 final class FollowSession: @unchecked Sendable {
-    let key: TrackKey, lines: [String]
-    private let locale: Locale
+    let key: TrackKey
+    private(set) var lines: [String]
+    let locale: Locale
+    /// A letra foi colada pela pessoa: completa, então nada do que se ouve fora dela entra.
+    private var given = false
     private var tap: PlayerTap!
     private let work = DispatchQueue(label: "nf.follow.work", qos: .utility)
 
@@ -250,8 +277,8 @@ final class FollowSession: @unchecked Sendable {
     private var analyzer: SpeechAnalyzer?
     private var setup: Task<Void, Never>?, results: Task<Void, Never>?
 
-    init(key: TrackKey, lines: [String], locale: Locale, bundle: String, mute: Bool = false) {
-        self.key = key; self.lines = lines; self.locale = locale
+    init(key: TrackKey, lines: [String], locale: Locale, bundle: String, mute: Bool = false, given: Bool = false) {
+        self.given = given; self.key = key; self.lines = lines; self.locale = locale
         aligner = LyricAligner(lines: lines)
         tap = PlayerTap(bundle: bundle, mute: mute) { [weak self] b in
             guard let self else { return }
@@ -259,6 +286,11 @@ final class FollowSession: @unchecked Sendable {
             self.work.async { self.feed(b, at: pos) }
         }
         setup = Task(priority: .utility) { await self.prepare() }
+    }
+
+    /// A pessoa colou a letra no meio da escuta: recasa com ela tudo o que já foi ouvido.
+    func swap(_ new: [String]) {
+        work.sync { lines = new; given = true; var a = LyricAligner(lines: new); a.add(aligner.heard); aligner = a }
     }
 
     private var words = 0
@@ -336,8 +368,8 @@ final class FollowSession: @unchecked Sendable {
 
     /// A letra como foi cantada: repetições e ordem do cantor. "♪" onde passa muito tempo sem letra (instrumental,
     /// improviso), para a linha anterior não ficar presa na tela.
-    private func sungLines(_ t: LyricAligner.Timeline, until: Double) -> [SungLine] {
-        let sung = t.sung.filter { $0.start < until }
+    static func sungLines(_ t: LyricAligner.Timeline, until: Double, given: Bool = false) -> [SungLine] {
+        let sung = t.sung.filter { $0.start < until && !(given && $0.said != nil) }
         var out: [SungLine] = []
         for (i, s) in sung.enumerated() {
             out.append(SungLine(index: s.line, time: s.start, said: s.said))
@@ -365,8 +397,8 @@ final class FollowSession: @unchecked Sendable {
                 let t = self.aligner.timeline(), heard = self.aligner.heard.count >= 20
                 LyricFollower.log(String(format: "linhas %d, palavras %.2f, na letra %.2f, coberta %.2f, confiança %.2f", t.lines, t.words, t.known, t.covered, t.confidence))
                 let good = self.lines.isEmpty ? t.transcribed(atLeast: resumed ? 1 : 8) && self.speaks(t) || resumed && whole && self.aligner.heard.count < 10
-                    : resumed ? t.clear || whole && self.aligner.heard.count < 10 : whole ? t.reliable : t.clear && t.lines >= 6
-                let ls = good ? self.sungLines(t, until: until) : nil
+                    : self.given && !resumed ? t.trusted : resumed ? (self.given ? t.trusted : t.clear) || whole && self.aligner.heard.count < 10 : whole ? t.reliable : t.clear && t.lines >= 6
+                let ls = good ? Self.sungLines(t, until: until, given: self.given) : nil
                 DispatchQueue.main.async { done(ls, heard) }
             }
         }

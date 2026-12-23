@@ -21,6 +21,12 @@ final class LyricsService: ObservableObject {
     /// A letra na tela foi feita pelo app (dá para apagar) / a pessoa apagou a desta música (dá para pedir de novo).
     @Published private(set) var own = false
     @Published private(set) var declined = false
+    /// A letra do app na tela foi corrigida à mão.
+    @Published private(set) var corrected = false
+    /// A letra na tela foi colada pela pessoa / ainda falta sincronizar / o app ouviu e não conseguiu encaixar.
+    @Published private(set) var pasted = false
+    @Published private(set) var waiting = false
+    @Published private(set) var unfit = false
     /// A música ou a duração acabou de mudar e a resposta certa ainda não chegou (a letra na tela pode ser provisória).
     private(set) var checking = false
 
@@ -75,6 +81,52 @@ final class LyricsService: ObservableObject {
         LearnedLyrics.shared.reject(currentTrack); LyricFollower.shared.drop()
         cache[currentKey] = nil; ownKeys.remove(currentKey); reset()
     }
+    /// Abre a correção da letra que o app fez para a música atual.
+    func edit() { if own { LyricsEditor.shared.open(lines, track: currentTrack, title: NowPlayingService.shared.title) } }
+    /// Letra corrigida à mão, mesmo que outra música já esteja tocando.
+    func correct(_ lines: [LyricLine], for track: TrackKey) {
+        LearnedLyrics.shared.save(lines, for: track, edited: true)
+        cache = [:]
+        if track == currentTrack { task?.cancel(); late?.cancel(); checking = false; loading = false; cache[currentKey] = (lines, true); ownKeys.insert(currentKey); set(lines, true) }
+    }
+    func checkFit() { let u = waiting && LearnedLyrics.shared.gaveUp(on: currentTrack); if unfit != u { unfit = u } }
+
+    // MARK: letra colada
+
+    var canPaste: Bool { let p = NowPlayingService.shared; return p.hasTrack && !p.isVideo && currentTrack.duration > 0 && Prefs.shared.onlineLyrics && !loading && (!synced || own) }
+    func paste() {
+        guard canPaste else { return }
+        LyricsEditor.shared.openPaste(waiting ? LearnedLyrics.shared.given(for: currentTrack)?.joined(separator: "\n") ?? "" : "", track: currentTrack, title: NowPlayingService.shared.title)
+    }
+    enum Pasted { case synced, waiting, mismatch }
+    /// Já ouvida antes: sincroniza na hora. Senão, na escuta em curso ou na próxima. `force`: usa mesmo sem combinar com o que foi ouvido.
+    func add(_ text: String, for track: TrackKey, force: Bool = false) -> Pasted {
+        let (new, timed) = Self.read(text)
+        if timed { correct(new, for: track); return .synced }
+        let lines = new.map(\.text), store = LearnedLyrics.shared, old = store.lines(for: track)
+        let fit = old.flatMap { LyricFollower.fit(lines, to: $0, duration: track.duration) }
+        if old != nil, fit == nil, !force { return .mismatch }
+        store.give(lines, for: track)
+        if let fit { store.save(fit, for: track) }
+        cache = [:]
+        guard track == currentTrack else { return fit == nil ? .waiting : .synced }
+        task?.cancel(); late?.cancel(); checking = false; loading = false; unwritten = false
+        if let fit { cache[currentKey] = (fit, true); ownKeys.insert(currentKey); set(fit, true); return .synced }
+        LyricFollower.shared.swap(lines, for: track)
+        ownKeys.remove(currentKey); cache[currentKey] = (new, false); set(new, false)
+        return .waiting
+    }
+    /// Texto colado → versos. Aceita também o formato LRC, que já traz os tempos.
+    static func read(_ text: String) -> (lines: [LyricLine], timed: Bool) {
+        let raw = text.components(separatedBy: .newlines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(300)) }
+        if raw.filter({ $0.range(of: #"^\[\d+:\d+(\.\d+)?\]"#, options: .regularExpression) != nil }).count >= 4, let r = parse(["syncedLyrics": raw.joined(separator: "\n")]) { return r }
+        var out: [String] = []
+        for l in raw where !(l.isEmpty && out.last?.isEmpty != false) { out.append(l) }
+        if out.last?.isEmpty == true { out.removeLast() }
+        return (out.prefix(600).map { LyricLine(time: nil, text: $0) }, false)
+    }
+    func isPlaying(_ track: TrackKey) -> Bool { track == currentTrack }
+
     /// Mudou de ideia: pode criar de novo quando a música tocar do começo.
     func allowOwn() { LearnedLyrics.shared.forget(currentTrack); declined = false; LyricFollower.shared.update() }
 
@@ -87,7 +139,11 @@ final class LyricsService: ObservableObject {
     private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool), unwritten none: Bool = false) {
         DispatchQueue.main.async {
             var r = found
-            if !r.1, let l = LearnedLyrics.shared.lines(for: track) { r = (l, true); self.ownKeys.insert(key) } else { self.ownKeys.remove(key) }
+            self.ownKeys.remove(key)
+            // a corrigida à mão vale até sobre a sincronizada da internet
+            if !r.1 || LearnedLyrics.shared.isEdited(track), let l = LearnedLyrics.shared.lines(for: track) { r = (l, true); self.ownKeys.insert(key) }
+            // colada e ainda sem tempo: no lugar da comum, mas não de uma sincronizada
+            else if !r.1, let g = LearnedLyrics.shared.given(for: track) { r = (g.map { LyricLine(time: nil, text: $0) }, false) }
             self.cache[key] = r
             if none, r.0.isEmpty { self.unwrittenKeys.insert(key) }
             guard key == self.currentKey else { return }
@@ -105,6 +161,12 @@ final class LyricsService: ObservableObject {
         }
         let mine = s && ownKeys.contains(currentKey), no = !s && !checking && LearnedLyrics.shared.isRejected(currentTrack)
         if own != mine { own = mine }
+        let fixed = mine && LearnedLyrics.shared.isEdited(currentTrack)
+        if corrected != fixed { corrected = fixed }
+        let given = (mine || !s && !l.isEmpty) && LearnedLyrics.shared.given(for: currentTrack) != nil
+        if pasted != given { pasted = given }
+        if waiting != (given && !s) { waiting = given && !s }
+        checkFit()
         if declined != no { declined = no }
         LyricFollower.shared.update()
     }

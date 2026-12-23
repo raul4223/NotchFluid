@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LockScreen.shared.start()
         wirePrefs()
         if !demo { AgentMonitor.shared.start() }
-        Updater.shared.isBusy = { [weak self] in self?.controller.vm.state == .open }
+        Updater.shared.isBusy = { [weak self] in self?.controller.vm.state == .open || LyricsEditor.shared.active && LyricsEditor.shared.changed }
         Updater.shared.start()
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--fake-agent"), i + 1 < args.count {

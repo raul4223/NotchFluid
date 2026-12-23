@@ -2,12 +2,14 @@ import SwiftUI
 import AppKit
 import CoreImage
 
-/// Player em tela cheia: só abre quando a pessoa pede (capa no módulo Mídia, Recanto ou ⌥⌘P). Esc fecha.
+/// Player em tela cheia: só abre quando a pessoa pede (capa no módulo Mídia, Recanto ou ⌥⌘P). Esc ou o Mission Control fecham.
 final class FullscreenPlayer {
     static let shared = FullscreenPlayer()
     private var window: NSWindow?
     private var previous: NSRunningApplication?
     var isShown: Bool { window != nil }
+    var number: Int? { window?.windowNumber }
+    var textView: NSTextView? { window?.firstResponder as? NSTextView }
 
     func toggle() { isShown ? hide() : show() }
 
@@ -33,15 +35,22 @@ final class FullscreenPlayer {
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.35; w.animator().alphaValue = 1 }
+        MissionControl.shared.watch(opened: { [weak self] in self?.leave() }, closed: { [weak self] in
+            // fechou sem escolher nada: o app de antes volta para a frente
+            if NSApp.isActive { self?.previous?.activate() }
+            self?.previous = nil
+        })
     }
+    /// O Mission Control abriu: sai da frente sem mexer no foco, que o fecharia.
+    private func leave() { if let w = window { window = nil; fade(w, 0.12) } }
 
     func hide() {
         guard let w = window else { return }
-        window = nil
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; w.animator().alphaValue = 0 }) {
-            w.orderOut(nil); w.contentView = nil
-        }
+        window = nil; MissionControl.shared.stop(); fade(w, 0.25)
         previous?.activate(); previous = nil
+    }
+    private func fade(_ w: NSWindow, _ d: Double) {
+        NSAnimationContext.runAnimationGroup({ $0.duration = d; w.animator().alphaValue = 0 }) { w.orderOut(nil); w.contentView = nil }
     }
 }
 
@@ -49,11 +58,17 @@ private final class FullscreenWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
-    override func cancelOperation(_ sender: Any?) { FullscreenPlayer.shared.hide() }
+    override func cancelOperation(_ sender: Any?) { escape() }
+    /// Esc fecha antes a correção da letra; com mudanças por salvar, só tira o cursor do verso.
+    private func escape() {
+        let e = LyricsEditor.shared
+        if !e.active { FullscreenPlayer.shared.hide() } else if e.changed { makeFirstResponder(nil) } else { withAnimation(Anim.tab) { e.close() } }
+    }
     override func keyDown(with e: NSEvent) {
         let p = NowPlayingService.shared
+        if LyricsEditor.shared.active, (123...126).contains(e.keyCode) { return }       // corrigindo a letra: seta não troca de música
         switch e.keyCode {
-        case 53: FullscreenPlayer.shared.hide()
+        case 53: escape()
         case 49: p.send("toggle")
         case 123: p.send("previous")
         case 124: p.send("next")
@@ -99,11 +114,12 @@ struct FullscreenPlayerView: View {
     /// A última busca terminou sem letra. Enquanto procura a próxima, vale a resposta anterior, para a tela não ir e voltar.
     @LState private var noLyrics = false
     @ObservedObject private var follow = LyricFollower.shared
+    @ObservedObject private var editor = LyricsEditor.shared
     @AppStorage("fullscreenSide") private var sideID = "lyrics"
     @Namespace private var ns
     private var side: Side? { Side(rawValue: sideID) }
     /// Sem nada para mostrar ao lado, a capa e os controles ficam no meio da tela.
-    private var centered: Bool { side == nil || (side == .lyrics && noLyrics) }
+    private var centered: Bool { !editor.active && (side == nil || (side == .lyrics && noLyrics)) }
     private func checkLyrics() {
         let gone = !lyrics.available && prefs.onlineLyrics && follow.shown == nil && follow.draft.isEmpty
         guard !lyrics.loading, gone != noLyrics else { return }
@@ -121,7 +137,13 @@ struct FullscreenPlayerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 if !prefs.motionAsked, p.hasTrack { motionOffer.padding(.leading, 58).padding(.top, 46) }
                 clock.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 58).padding(.top, 46)
-                if let side, !centered {
+                if editor.active {
+                    LyricsEditorView()
+                        .frame(width: min(600, g.size.width * 0.4))
+                        .padding(.top, 92).padding(.bottom, 44).padding(.trailing, 58)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .transition(.opacity.combined(with: .offset(x: 24)))
+                } else if let side, !centered {
                     sidePanel(side)
                         .frame(width: min(430, g.size.width * 0.3))
                         .frame(maxHeight: .infinity)
@@ -132,11 +154,12 @@ struct FullscreenPlayerView: View {
                 HStack {
                     round("arrow.down.right.and.arrow.up.left", L("Sair da tela cheia (Esc)")) { FullscreenPlayer.shared.hide() }
                     Spacer()
-                    if side == .lyrics, noLyrics, !lyrics.loading, p.hasTrack {
+                    if side == .lyrics, noLyrics, !lyrics.loading, p.hasTrack, !editor.active {
                         if lyrics.declined { AllowLyricsButton(size: 13).padding(.trailing, 8) }
                         else { Text(follow.listening ? L("Beta · criando a letra para a próxima vez") : L("Sem letra para esta música.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).padding(.trailing, 8).transition(.opacity) }
+                        PasteLyricsButton(size: 13).padding(.trailing, 8)
                     }
-                    tabs
+                    if !editor.active { tabs }
                 }
                 .padding(.horizontal, 58).padding(.bottom, 44)
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -294,7 +317,7 @@ struct FullscreenPlayerView: View {
     }
 }
 
-private struct PanelBack: View {
+struct PanelBack: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.black.opacity(0.34))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))

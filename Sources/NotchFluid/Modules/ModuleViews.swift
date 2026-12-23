@@ -80,7 +80,9 @@ struct FollowNote: View {
     @LState private var asking = CommandLine.arguments.contains("--test-asking")
     var body: some View {
         Group {
-            if lyrics.own || follow.shown != nil { mine } else if lyrics.declined { AllowLyricsButton(size: size) } else { state }
+            if lyrics.own || follow.shown != nil || lyrics.waiting { mine }
+            else if lyrics.declined { HStack(spacing: 14) { AllowLyricsButton(size: size); PasteLyricsButton(size: size) } }
+            else { HStack(spacing: 14) { state; PasteLyricsButton(size: size, other: lyrics.available) } }
         }
         .onChange(of: lyrics.own) { _, on in if !on { asking = false } }
     }
@@ -92,17 +94,28 @@ struct FollowNote: View {
                 Button(L("Apagar")) { asking = false; lyrics.discardOwn() }.foregroundStyle(.red)
                 Button(L("Cancelar")) { asking = false }.foregroundStyle(.white.opacity(0.7))
             } else {
-                label("waveform", L("Beta · letra feita pelo app"))
+                if lyrics.waiting { waiting } else { label("waveform", lyrics.pasted ? L("Letra colada por você") : lyrics.corrected ? L("Letra corrigida por você") : L("Beta · letra feita pelo app")) }
+                if lyrics.waiting { PasteLyricsButton(size: size, icon: true) }
+                if lyrics.own {
+                    Button { lyrics.edit(); FullscreenPlayer.shared.show() } label: { Image(systemName: "pencil").foregroundStyle(.white.opacity(0.6)).padding(4).contentShape(Rectangle()) }
+                        .help(L("Corrigir a letra")).accessibilityLabel(L("Corrigir a letra"))
+                }
                 Button { asking = true } label: { Image(systemName: "trash").foregroundStyle(.white.opacity(0.6)).padding(4).contentShape(Rectangle()) }
                     .help(L("Apagar esta letra")).accessibilityLabel(L("Apagar esta letra"))
             }
         }
         .buttonStyle(.plain).font(.system(size: size, weight: .semibold)).frame(height: size + 8)
     }
+    /// Colada, mas ainda sem tempo.
+    @ViewBuilder private var waiting: some View {
+        if follow.status != .idle { state }
+        else if lyrics.unfit { label("exclamationmark.circle", L("Não consegui encaixar a sua letra na música")) }
+        else { label("waveform", Prefs.shared.lyricFollow ? L("Sua letra · toque do começo ao fim para sincronizar") : L("Letra colada por você")) }
+    }
     @ViewBuilder private var state: some View {
         switch follow.status {
         case .idle: EmptyView()
-        case .listening: label("waveform", L("Beta · criando a letra para a próxima vez"))
+        case .listening: label("waveform", lyrics.available ? L("Beta · sincronizando a letra") : L("Beta · criando a letra para a próxima vez"))
         case .needsLanguage(let n):
             Button { follow.downloadLanguage() } label: { label("arrow.down.circle", L("Baixar \(n) para acompanhar a letra")).underline() }.buttonStyle(.plain)
         case .downloading(let n): label("arrow.down.circle", L("Baixando \(n)…"))
@@ -122,6 +135,22 @@ struct AllowLyricsButton: View {
                 .font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.55))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Colar a letra inteira; abre na tela cheia.
+struct PasteLyricsButton: View {
+    var size: CGFloat = 10.5, other = false, icon = false
+    @ObservedObject private var lyrics = LyricsService.shared
+    var body: some View {
+        if lyrics.canPaste {
+            let t = other ? L("Colar outra letra") : L("Colar a letra")
+            Button { lyrics.paste(); FullscreenPlayer.shared.show() } label: {
+                if icon { Image(systemName: "pencil").foregroundStyle(.white.opacity(0.6)).padding(4).contentShape(Rectangle()) }
+                else { Text("\(Image(systemName: "doc.on.clipboard")) \(t)").underline().font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1) }
+            }
+            .buttonStyle(.plain).help(t).accessibilityLabel(t)
+        }
     }
 }
 

@@ -217,8 +217,8 @@ private struct LyricsOrEmpty: View {
     var body: some View {
         if lyrics.available || follow.shown != nil || !follow.draft.isEmpty { LyricsPanel() }
         else if !prefs.onlineLyrics { PanelEmpty(icon: "quote.bubble", text: L("A busca de letras está desligada em Ajustes › Privacidade.")) }
-        else if lyrics.declined { VStack(spacing: 0) { PanelEmpty(icon: "quote.bubble", text: L("Sem letra para esta música.")); AllowLyricsButton() } }
-        else { PanelEmpty(icon: "quote.bubble", text: lyrics.loading ? L("Procurando a letra…") : (follow.listening ? L("Beta · criando a letra para a próxima vez") : p.hasTrack ? L("Sem letra para esta música.") : L("A letra aparece aqui."))) }
+        else if lyrics.declined { VStack(spacing: 0) { PanelEmpty(icon: "quote.bubble", text: L("Sem letra para esta música.")); HStack(spacing: 14) { AllowLyricsButton(); PasteLyricsButton() } } }
+        else { VStack(spacing: 0) { PanelEmpty(icon: "quote.bubble", text: lyrics.loading ? L("Procurando a letra…") : (follow.listening ? L("Beta · criando a letra para a próxima vez") : p.hasTrack ? L("Sem letra para esta música.") : L("A letra aparece aqui."))); PasteLyricsButton() } }
     }
 }
 
