@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CalendarService.shared.start()
         FullscreenMonitor.shared.start()
         AudioOutput.shared.start()
+        LyricFollower.shared.start()
         Brightness.shared.start()
         if !demo { DeviceBattery.shared.start() }
         LockScreen.shared.start()
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.updateAccessibilityServices() }.store(in: &bag)
         p.$agentReply.combineLatest(p.$agentApprove).receive(on: DispatchQueue.main).sink { _ in AgentBridge.shared.update() }.store(in: &bag)
         p.$onlineLyrics.dropFirst().receive(on: DispatchQueue.main).sink { _ in LyricsService.shared.reset() }.store(in: &bag)
+        p.$lyricFollow.receive(on: DispatchQueue.main).sink { _ in LyricFollower.shared.update() }.store(in: &bag)
         p.$calHidden.map { _ in () }.merge(with: p.$calReminders.map { _ in () }).dropFirst(2).receive(on: DispatchQueue.main)
             .sink { CalendarService.shared.refresh(); CalendarModel.shared.load() }.store(in: &bag)
     }

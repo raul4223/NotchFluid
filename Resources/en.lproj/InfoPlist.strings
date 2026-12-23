@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "Show the list playing on Spotify or YouTube, and send through Messages the reply you write in the notch.";
-"NSAudioCaptureUsageDescription" = "Make the notch bars follow the sound that’s playing (only analyzes the volume, nothing is recorded).";
+"NSAudioCaptureUsageDescription" = "Make the notch bars follow the sound and, if you turn it on, the lyrics follow the song. All on your Mac; the sound is not recorded.";
 "NSCalendarsFullAccessUsageDescription" = "Show your events in the notch and create the ones you ask for. Everything stays on your Mac.";
 "NSCameraUsageDescription" = "Mirror uses the camera to show your reflection.";
 "NSDownloadsFolderUsageDescription" = "Show your recent downloads and tell you when one finishes.";

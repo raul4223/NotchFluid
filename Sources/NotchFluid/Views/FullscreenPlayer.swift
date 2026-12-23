@@ -320,9 +320,18 @@ private struct BigLyrics: View {
     @ObservedObject private var lyrics = LyricsService.shared
     @ObservedObject private var p = NowPlayingService.shared
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var follow = LyricFollower.shared
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if lyrics.available { FollowNote(size: 13) }
+            text
+        }
+    }
+    @ViewBuilder private var text: some View {
         if !lyrics.available {
             PanelEmpty(icon: "quote.bubble", text: !prefs.onlineLyrics ? L("A busca de letras está desligada em Ajustes › Privacidade.") : (lyrics.loading ? L("Procurando a letra…") : L("Sem letra para esta música.")), size: 16)
+        } else if !lyrics.synced, let i = follow.line {
+            Lines(lines: lyrics.lines, current: i).equatable()
         } else if lyrics.synced {
             TimelineView(.periodic(from: .now, by: p.isPlaying ? 0.2 : 3600)) { c in
                 Lines(lines: lyrics.lines, current: lyrics.index(at: p.position(at: c.date) + 0.15) ?? -1).equatable()

@@ -236,6 +236,7 @@ struct SettingsView: View {
             Toggle(L("Mostrar a lista de reprodução do player"), isOn: $prefs.onlineQueue)
             note(L("As letras vêm da LRCLIB e recebem só título, artista, álbum e duração. O artista vem da página pública dele no Spotify ou da busca do iTunes, que recebe só o nome. A lista vem da página pública dela no Spotify ou no YouTube, sem login."))
         }
+        FollowSection()
         SpotifySection()
         SettingsCard(L("Tela cheia")) {
             HStack { Text(L("Abrir com ⌥⌘P ou clicando na capa")); Spacer(); Button(L("Abrir agora")) { FullscreenPlayer.shared.show() } }
@@ -380,6 +381,7 @@ struct SettingsView: View {
         }
         SettingsCard(L("O que usa a internet")) {
             Toggle(L("Letras (LRCLIB)"), isOn: $prefs.onlineLyrics); note(L("Envia título, artista, álbum e duração da música."))
+            HStack { Text(L("Letra que acompanha a música (beta)")); Spacer(); Text(prefs.lyricFollow ? L("Ligado") : L("Desligado")).foregroundStyle(.secondary) }; note(L("Ouve só o player, no próprio Mac, e não grava nem envia o som. A internet é usada pelo macOS para baixar o idioma, se você pedir."))
             Toggle(L("Artista (Spotify e iTunes)"), isOn: $prefs.onlineArtist); note(L("No Spotify, pede as páginas públicas da faixa e do artista. Nos outros, envia só o nome do artista. Ao tocar pelo YouTube, busca a música lá."))
             Toggle(L("Lista de reprodução (Spotify e YouTube)"), isOn: $prefs.onlineQueue); note(L("Pede a página pública da lista e as capas, sem login nem cookies."))
             HStack { Text("Spotify Connect"); Spacer(); Text(SpotifyConnect.shared.connected ? L("Conectado") : L("Desligado")).foregroundStyle(.secondary) }; note(L("Só se você conectar sua conta em Música: lê os aparelhos e a fila. O acesso fica nas Chaves deste Mac."))
@@ -445,6 +447,33 @@ struct PaletteSwatch: View {
 }
 
 /// Conectar a conta do Spotify (aparelhos do Connect e fila na ordem certa).
+/// Letra comum que acompanha a música (beta).
+private struct FollowSection: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var follow = LyricFollower.shared
+    @LState private var usage = LearnedLyrics.shared.usage()
+    var body: some View {
+        SettingsCard(L("Letra que acompanha a música (beta)")) {
+            Toggle(L("Sincronizar pelo som as letras que não têm tempo"), isOn: $prefs.lyricFollow).disabled(!prefs.onlineLyrics)
+            small(L("Quando a letra não é sincronizada, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e guarda só o tempo de cada linha. Da próxima vez ela já acompanha, sem ouvir de novo. Pular a música no meio descarta a tentativa."))
+            small(L("Tudo acontece no seu Mac e só o player é ouvido. Pausa no modo de pouca energia. Ainda erra, principalmente em trechos que se repetem, e não ouve vídeos do navegador."))
+            switch follow.status {
+            case .needsLanguage(let n): HStack { Text(L("Esta música precisa do pacote de \(n) do macOS")); Spacer(); Button(L("Baixar")) { follow.downloadLanguage() } }
+            case .downloading(let n): HStack { Text(L("Baixando \(n)…")); Spacer(); ProgressView().controlSize(.small) }
+            case .idle, .listening: EmptyView()
+            }
+            if usage.songs > 0 {
+                HStack {
+                    Text(L("Músicas guardadas: \(usage.songs) (\(ByteCountFormatter.string(fromByteCount: Int64(usage.bytes), countStyle: .file)))")); Spacer()
+                    Button(L("Apagar todas")) { LearnedLyrics.shared.clear(); usage = LearnedLyrics.shared.usage(); LyricsService.shared.reload() }
+                }
+            }
+        }
+        .onAppear { usage = LearnedLyrics.shared.usage() }
+    }
+    private func small(_ t: String) -> some View { Text(t).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true).containerValue(\.attached, true) }
+}
+
 private struct SpotifySection: View {
     @ObservedObject private var s = SpotifyConnect.shared
     @LState private var copied = false

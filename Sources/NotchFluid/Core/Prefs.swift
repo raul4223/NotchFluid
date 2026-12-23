@@ -74,6 +74,8 @@ final class Prefs: ObservableObject {
     // O que sai do Mac (só isto, além da checagem de atualizações)
     /// Buscar letras na LRCLIB (envia título, artista, álbum e duração).
     @Published var onlineLyrics: Bool { didSet { d.set(onlineLyrics, forKey: "onlineLyrics") } }
+    /// Beta: letra comum acompanha a música, ouvindo o player no próprio Mac. Desligado por padrão.
+    @Published var lyricFollow: Bool { didSet { d.set(lyricFollow, forKey: "lyricFollow") } }
     /// Buscar músicas e álbuns do artista na iTunes Search (envia o nome do artista). Desligado por padrão.
     @Published var onlineArtist: Bool { didSet { d.set(onlineArtist, forKey: "onlineArtist") } }
 
@@ -121,6 +123,7 @@ final class Prefs: ObservableObject {
         lockMusic    = flag("lockMusic", true)
         lockTimers   = flag("lockTimers", true)
         onlineLyrics = flag("onlineLyrics", true)
+        lyricFollow  = flag("lyricFollow", false)
         onlineArtist = flag("onlineArtist", false)
         onlineQueue  = flag("onlineQueue", false)
         motionCover  = flag("motionCover", false)

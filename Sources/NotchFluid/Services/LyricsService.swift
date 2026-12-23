@@ -5,7 +5,8 @@ import SwiftUI
 struct LyricLine: Equatable { let time: Double?; let text: String }
 
 /// Busca letras na LRCLIB (lrclib.net — base aberta, gratuita, sem chave). Envia só título/artista/álbum/duração.
-/// Ordem: busca exata (/api/get) → busca aberta (/api/search) escolhendo a duração mais próxima.
+/// Ordem: busca exata (/api/get) → busca aberta (/api/search) escolhendo a duração mais próxima. Se só houver letra
+/// comum, vale a que o app já sincronizou ouvindo (`LearnedLyrics`); a sincronizada da LRCLIB sempre tem preferência.
 final class LyricsService: ObservableObject {
     static let shared = LyricsService()
     @Published private(set) var lines: [LyricLine] = []
@@ -13,14 +14,17 @@ final class LyricsService: ObservableObject {
     @Published private(set) var loading = false
     var available: Bool { !lines.isEmpty }
 
-    private var currentKey = ""
+    private var currentKey = "", currentTrack = TrackKey(title: "", artist: "", album: "", duration: 0), lengthChanges = 0
     private var cache: [String: ([LyricLine], Bool)] = [:]
     private var task: URLSessionDataTask?
 
     func update(title: String, artist: String, album: String, duration: Double) {
-        let key = "\(title)|\(artist)"
-        guard key != currentKey else { return }
-        currentKey = key
+        let name = "\(title)|\(artist)"
+        // a duração separa versões com o mesmo nome; transmissões ao vivo mudam a duração o tempo todo, por isso o limite
+        let same = currentKey.hasPrefix(name + "|")
+        if same { guard duration > 0, abs(duration - currentTrack.duration) > 3, lengthChanges < 3 else { return }; lengthChanges += 1 } else { lengthChanges = 0 }
+        let key = "\(name)|\(Int(duration.rounded()))", track = TrackKey(title: title, artist: artist, album: album, duration: duration)
+        currentKey = key; currentTrack = track
         task?.cancel()
         guard !title.isEmpty, Prefs.shared.onlineLyrics else { loading = false; set([], false); return }
         if let c = cache[key] { set(c.0, c.1); return }
@@ -28,9 +32,10 @@ final class LyricsService: ObservableObject {
         if CommandLine.arguments.contains("--no-lyrics") { return }      // teste: música sem letra
         loading = true
         fetchExact(title: title, artist: artist, album: album, duration: duration) { [weak self] res in
-            if let res { self?.finish(key, res); return }
-            self?.fetchSearch(title: title, artist: artist, duration: duration) { res in
-                self?.finish(key, res ?? ([], false))
+            if let res, res.1 { self?.finish(key, track, res); return }
+            // só letra comum: outra entrada da mesma versão pode ter a sincronizada
+            self?.fetchSearch(title: title, artist: artist, duration: duration, exactly: res == nil ? nil : track) { found in
+                self?.finish(key, track, found ?? res ?? ([], false))
             }
         }
     }
@@ -42,8 +47,19 @@ final class LyricsService: ObservableObject {
         update(title: p.title, artist: p.artist, album: p.album, duration: p.duration)
     }
 
-    private func finish(_ key: String, _ r: ([LyricLine], Bool)) {
+    /// As letras guardadas foram apagadas.
+    func reload() { cache = [:]; reset() }
+
+    /// O app acabou de sincronizar esta letra ouvindo a música.
+    func learned(_ lines: [LyricLine], for track: TrackKey) {
+        cache = cache.filter { $0.value.1 }                  // relê do disco as que estavam sem tempo
+        if track == currentTrack, !synced { cache[currentKey] = (lines, true); set(lines, true) }
+    }
+
+    private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool)) {
         DispatchQueue.main.async {
+            var r = found
+            if !r.1, let l = LearnedLyrics.shared.lines(for: track) { r = (l, true) }
             self.cache[key] = r
             guard key == self.currentKey else { return }
             self.loading = false
@@ -52,6 +68,7 @@ final class LyricsService: ObservableObject {
     }
     private func set(_ l: [LyricLine], _ s: Bool) {
         withAnimation(Anim.tab) { lines = l; synced = s }
+        LyricFollower.shared.update()
     }
 
     /// Índice da linha atual para a posição dada (letra sincronizada).
@@ -67,8 +84,11 @@ final class LyricsService: ObservableObject {
 
     // MARK: rede
 
+    /// `--lyrics-base URL`: servidor falso nos testes.
+    private static let base = CommandLine.arguments.firstIndex(of: "--lyrics-base").map { CommandLine.arguments[$0 + 1] } ?? "https://lrclib.net/api/"
+
     private func request(_ path: String, _ items: [URLQueryItem], _ done: @escaping (Any?) -> Void) {
-        var c = URLComponents(string: "https://lrclib.net/api/" + path)!
+        var c = URLComponents(string: Self.base + path)!
         c.queryItems = items
         var req = URLRequest(url: c.url!, timeoutInterval: 8)
         req.setValue("NotchFluid/1.0", forHTTPHeaderField: "User-Agent")
@@ -87,13 +107,19 @@ final class LyricsService: ObservableObject {
         request("get", items) { obj in done((obj as? [String: Any]).flatMap(Self.parse)) }
     }
 
-    private func fetchSearch(title: String, artist: String, duration: Double,
+    /// `exactly`: aceita só letra sincronizada da mesma música, na mesma versão.
+    private func fetchSearch(title: String, artist: String, duration: Double, exactly track: TrackKey? = nil,
                              _ done: @escaping (([LyricLine], Bool)?) -> Void) {
         let q = [artist, Self.clean(title)].filter { !$0.isEmpty }.joined(separator: " ")
         request("search", [URLQueryItem(name: "q", value: q)]) { obj in
             let arr = (obj as? [[String: Any]]) ?? []
             // prefere letra sincronizada e duração mais próxima (±15 s quando há duração)
             let best = arr
+                .filter { o in
+                    guard let track else { return true }
+                    let s = { (k: String) in o[k] as? String ?? "" }
+                    return !s("syncedLyrics").isEmpty && TrackKey(title: s("trackName"), artist: s("artistName"), album: s("albumName"), duration: o["duration"] as? Double ?? 0) == track
+                }
                 .filter { duration <= 0 || abs((($0["duration"] as? Double) ?? 0) - duration) <= 15 }
                 .sorted {
                     let s0 = ($0["syncedLyrics"] as? String) != nil ? 0 : 1, s1 = ($1["syncedLyrics"] as? String) != nil ? 0 : 1

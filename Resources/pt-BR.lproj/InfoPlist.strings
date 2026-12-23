@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "Mostrar a lista que está tocando no Spotify ou no YouTube, e enviar pelo Mensagens a resposta que você escrever no notch.";
-"NSAudioCaptureUsageDescription" = "Fazer as barras do notch acompanharem o som que está tocando (só analisa o volume, nada é gravado).";
+"NSAudioCaptureUsageDescription" = "Fazer as barras do notch acompanharem o som e, se você ligar, a letra acompanhar a música. Tudo no seu Mac; o som não é gravado.";
 "NSCalendarsFullAccessUsageDescription" = "Mostrar seus eventos no notch e criar os que você pedir. Tudo fica no seu Mac.";
 "NSCameraUsageDescription" = "O Espelho usa a câmera para mostrar seu reflexo.";
 "NSDownloadsFolderUsageDescription" = "Mostrar seus downloads recentes e avisar quando um termina.";

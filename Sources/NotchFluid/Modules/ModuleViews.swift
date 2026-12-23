@@ -39,9 +39,18 @@ struct ModuleTitle: View {
 struct LyricsPanel: View {
     @ObservedObject var lyrics = LyricsService.shared
     @ObservedObject var p = NowPlayingService.shared
+    @ObservedObject private var follow = LyricFollower.shared
 
     var body: some View {
-        if lyrics.synced {
+        VStack(alignment: .leading, spacing: 6) {
+            FollowNote()
+            text
+        }
+    }
+    @ViewBuilder private var text: some View {
+        if !lyrics.synced, let i = follow.line {
+            SyncedLines(lines: lyrics.lines, current: i, color: p.artworkColor).equatable()
+        } else if lyrics.synced {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                 let idx = lyrics.index(at: p.position(at: ctx.date)) ?? -1
                 SyncedLines(lines: lyrics.lines, current: idx, color: p.artworkColor).equatable()
@@ -58,6 +67,24 @@ struct LyricsPanel: View {
             }
             .scrollIndicators(.never)
         }
+    }
+}
+
+/// Aviso curto acima da letra que ainda está sendo sincronizada pelo som (beta).
+struct FollowNote: View {
+    var size: CGFloat = 10.5
+    @ObservedObject private var follow = LyricFollower.shared
+    var body: some View {
+        switch follow.status {
+        case .idle: EmptyView()
+        case .listening: label("waveform", L("Beta · acompanhando pelo som"))
+        case .needsLanguage(let n):
+            Button { follow.downloadLanguage() } label: { label("arrow.down.circle", L("Baixar \(n) para acompanhar a letra")).underline() }.buttonStyle(.plain)
+        case .downloading(let n): label("arrow.down.circle", L("Baixando \(n)…"))
+        }
+    }
+    private func label(_ icon: String, _ t: String) -> Text {
+        Text("\(Image(systemName: icon)) \(t)").font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.5))
     }
 }
 

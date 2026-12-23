@@ -144,7 +144,7 @@ final class AudioOutput: ObservableObject {
             withAnimation(Anim.tab) { currentID = def }
             listenVolume(def)
             if !first {
-                AudioSpectrum.shared.restart()              // o visualizador segue o dispositivo novo
+                LyricFollower.shared.outputChanged(); AudioSpectrum.shared.restart()              // o visualizador segue o dispositivo novo
                 NotificationCenter.default.post(name: .nfOutputChanged, object: nil)
             }
         }

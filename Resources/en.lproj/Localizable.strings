@@ -497,3 +497,18 @@
 "meu-site" = "my-site";
 "Mostrar a pergunta mesmo com o app do agente aberto" = "Show the question even when the agent’s app is open";
 "Desligado, a pergunta só vem ao notch quando você está em outro app. Ligado, ela vem sempre ao notch, e “Ver no app” a devolve." = "When off, questions come to the notch only while you’re in another app. When on, they always come to the notch, and “View in app” sends them back.";
+
+/* Letra que acompanha a música (beta) */
+"Beta · acompanhando pelo som" = "Beta · following along by ear";
+"Baixar %@ para acompanhar a letra" = "Download %@ to follow the lyrics";
+"Baixando %@…" = "Downloading %@…";
+"Letra que acompanha a música (beta)" = "Lyrics that follow the song (beta)";
+"Sincronizar pelo som as letras que não têm tempo" = "Sync lyrics without timing by listening";
+"Quando a letra não é sincronizada, o NotchFluid ouve a música tocar do começo ao fim, uma vez, e guarda só o tempo de cada linha. Da próxima vez ela já acompanha, sem ouvir de novo. Pular a música no meio descarta a tentativa." = "When lyrics aren’t synced, NotchFluid listens to the song from start to finish, once, and saves only the time of each line. Next time they follow along without listening again. Skipping partway discards the attempt.";
+"Tudo acontece no seu Mac e só o player é ouvido. Pausa no modo de pouca energia. Ainda erra, principalmente em trechos que se repetem, e não ouve vídeos do navegador." = "Everything happens on your Mac and only the player is heard. Pauses in Low Power Mode. It still makes mistakes, mostly in parts that repeat, and doesn’t listen to browser videos.";
+"Esta música precisa do pacote de %@ do macOS" = "This song needs the macOS %@ language pack";
+"Baixar" = "Download";
+"Músicas guardadas: %@ (%@)" = "Saved songs: %@ (%@)";
+"Apagar todas" = "Delete all";
+"Ligado" = "On";
+"Ouve só o player, no próprio Mac, e não grava nem envia o som. A internet é usada pelo macOS para baixar o idioma, se você pedir." = "Listens only to the player, on this Mac, and never records or sends the sound. macOS uses the internet to download the language, if you ask.";

@@ -151,6 +151,7 @@ final class NowPlayingService: ObservableObject {
             self.anchorElapsed = elapsed; self.anchorDate = ts; self.rate = rate
             NotificationCenter.default.post(name: .nfPlayback, object: nil)
             LyricsService.shared.update(title: title, artist: artist, album: album, duration: duration)
+            LyricFollower.shared.update()               // depois da letra: precisa valer para a mesma música
             self.updateActive()
         }
     }

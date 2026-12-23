@@ -22,9 +22,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.6</string>
+	<string>3.7</string>
 	<key>CFBundleVersion</key>
-	<string>21</string>
+	<string>22</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -34,7 +34,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Mostrar a lista que está tocando no Spotify ou no YouTube, e enviar pelo Mensagens a resposta que você escrever no notch.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Fazer as barras do notch acompanharem o som que está tocando (só analisa o volume, nada é gravado).</string>
+	<string>Fazer as barras do notch acompanharem o som e, se você ligar, a letra acompanhar a música. Tudo no seu Mac; o som não é gravado.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Mostrar seus eventos no notch e criar os que você pedir. Tudo fica no seu Mac.</string>
 	<key>NSCameraUsageDescription</key>
