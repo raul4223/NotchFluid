@@ -51,8 +51,11 @@ final class AgentMonitor: ObservableObject {
     private var codexCache: [String: (mtime: Date, status: Obs.Status?, started: Date?, fullScanned: Bool)] = [:]
     private var agActive: [String: Date] = [:]          // Antigravity: id → início (primeira vez visto ativo)
     private var agCache: [String: (mtime: Date, status: Obs.Status?, started: Date?, ended: Date?)] = [:]  // transcript.jsonl
-    private var agAppCheckedAt = Date.distantPast
-    private var agAppOpen = false
+    private var agCheckedAt = Date.distantPast
+    private var agAliveAt = Date.distantPast            // última vez que havia processo do Antigravity
+    private var agCLI = false, agServer = false
+    private var agFiles: [(root: AntigravityRoot, uuid: String, path: String)] = []      // conversas recentes
+    private var agInfo: [String: (project: String, child: Bool, found: Bool, checked: Date)] = [:]
     private var openCodeNextRun = Date.distantPast
     private let fm = FileManager.default
     private let home = NSHomeDirectory()
@@ -407,18 +410,30 @@ final class AgentMonitor: ObservableObject {
 
     // MARK: - Antigravity
 
-    /// Formato atual: cada conversa grava os passos em brain/<uuid>/.system_generated/logs/transcript.jsonl.
+    /// Formato atual: cada conversa grava os passos em <pasta>/brain/<uuid>/.system_generated/logs/transcript.jsonl.
     /// Início do turno = último `USER_INPUT`; fim = `PLANNER_RESPONSE` concluído sem chamar ferramenta.
     /// Formato antigo (conversations/<uuid>.pb): sem marcador de fim, cai na heurística por tempo de escrita.
     private func scanAntigravity(_ now: Date) -> [Obs]? {
-        // NSWorkspace.runningApplications é caro: reavalia só a cada 10 s
-        if now.timeIntervalSince(agAppCheckedAt) >= 10 {
-            agAppCheckedAt = now
-            agAppOpen = NSWorkspace.shared.runningApplications.contains {
-                ($0.bundleIdentifier?.lowercased().contains("antigravity") ?? false) || $0.localizedName?.lowercased().contains("antigravity") == true
+        // processos e a lista de conversas mudam pouco: reavalia só a cada 5 s
+        if now.timeIntervalSince(agCheckedAt) >= 5 {
+            agCheckedAt = now
+            let names = Self.processNames()
+            agCLI = names.contains("agy")
+            // o servidor do app e do IDE se chama language_server (às vezes com a arquitetura no fim)
+            agServer = names.contains { $0.hasPrefix("language_server") }
+            if agCLI || agServer { agAliveAt = now }
+            agFiles = []
+            // o `agy` fecha assim que termina: continua lendo por 1 min para ainda ver o fim do turno
+            if now.timeIntervalSince(agAliveAt) < 60 {
+                for r in AntigravityRoot.all() {
+                    for uuid in (try? fm.contentsOfDirectory(atPath: r.path + "/brain")) ?? [] {
+                        let path = r.path + "/brain/" + uuid + "/.system_generated/logs/transcript.jsonl"
+                        if let m = mtime(path), now.timeIntervalSince(m) <= 30 * 60 { agFiles.append((r, uuid, path)) }
+                    }
+                }
             }
         }
-        guard agAppOpen else {
+        guard now.timeIntervalSince(agAliveAt) < 60 else {
             agActive.removeAll()
             agCache.removeAll()
             return []
@@ -429,20 +444,23 @@ final class AgentMonitor: ObservableObject {
         // formato atual: transcript.jsonl
         var handled = Set<String>()
         var seen = Set<String>()
-        for uuid in (try? fm.contentsOfDirectory(atPath: root + "/brain")) ?? [] {
-            let path = root + "/brain/" + uuid + "/.system_generated/logs/transcript.jsonl"
-            guard let m = mtime(path), now.timeIntervalSince(m) <= 30 * 60 else { continue }
+        for (r, uuid, path) in agFiles {
+            guard let m = mtime(path) else { continue }
             seen.insert(path)
-            handled.insert(uuid)
+            guard handled.insert(uuid).inserted else { continue }
             var entry = agCache[path]
             if entry == nil || entry!.mtime != m {
-                let r = parseAntigravity(path, knownStart: entry?.started)
-                entry = (m, r?.status ?? entry?.status, r?.started ?? entry?.started, r?.ended)
+                let p = parseAntigravity(path, knownStart: entry?.started)
+                entry = (m, p?.status ?? entry?.status, p?.started ?? entry?.started, p?.ended)
                 agCache[path] = entry
             }
             guard let e = entry, let st = e.status else { continue }
+            // processo fechado no meio do turno: não está mais trabalhando
+            if st == .running, !(agCLI || (agServer && !r.cli)) { continue }
+            let info = antigravityInfo(r.path, uuid, now)
+            guard !info.child else { continue }               // subagente: a conversa principal já aparece
             out.append(Obs(id: "antigravity:" + uuid, kind: .antigravity, status: st, startedAt: e.started,
-                           activity: m, endedAt: st == .finished ? (e.ended ?? m) : nil))
+                           activity: m, endedAt: st == .finished ? (e.ended ?? m) : nil, project: info.project))
         }
         agCache = agCache.filter { seen.contains($0.key) }
 
@@ -480,6 +498,60 @@ final class AgentMonitor: ObservableObject {
         return out
     }
 
+    /// Projeto da conversa e se ela é de um subagente, pelo índice de conversas (consultado uma vez; se ainda não
+    /// tiver a conversa, de novo a cada 10 s).
+    private func antigravityInfo(_ root: String, _ uuid: String, _ now: Date) -> (project: String, child: Bool) {
+        if let i = agInfo[uuid], i.found || now.timeIntervalSince(i.checked) < 10 { return (i.project, i.child) }
+        if agInfo.count > 200 { agInfo = [:] }
+        var info = (project: "", child: false, found: false, checked: now)
+        defer { agInfo[uuid] = info }
+        let db = root + "/conversation_summaries.db"
+        guard UUID(uuidString: uuid) != nil, fm.fileExists(atPath: db) else { return ("", false) }
+        // banco WAL fechado não abre em só leitura sem os arquivos auxiliares: aí lê como imutável
+        let source = fm.fileExists(atPath: db + "-wal") ? db : URL(fileURLWithPath: db).absoluteString + "?immutable=1"
+        let sql = "select workspace_uris as uris, parent_conversation_id as parent from conversation_summaries where conversation_id='\(uuid)'"
+        guard let data = runSQLite(source, sql),
+              let row = ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]])?.first else { return ("", false) }
+        let uris = (row["uris"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String] ?? []
+        let parts = uris.first.flatMap { URL(string: $0)?.pathComponents } ?? []
+        // o T3 trabalha em ~/.t3/worktrees/<projeto>/<cópia>: o nome útil é o do projeto
+        if let i = parts.firstIndex(of: ".t3"), i + 2 < parts.count, parts[i + 1] == "worktrees" { info.project = parts[i + 2] }
+        else { info.project = parts.last ?? "" }
+        info.child = !((row["parent"] as? String) ?? "").isEmpty
+        info.found = true
+        return (info.project, info.child)
+    }
+
+    /// Nomes (até 16 letras) dos processos abertos; inclui os de terminal, que o NSWorkspace não mostra.
+    private static func processNames() -> Set<String> {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(getuid())], size = 0
+        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0 else { return [] }
+        size += size / 4                                      // folga para processos que abrirem agora
+        var list = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride)
+        size = list.count * MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, 4, &list, &size, nil, 0) == 0 else { return [] }
+        return Set(list.prefix(size / MemoryLayout<kinfo_proc>.stride).map { p in
+            withUnsafeBytes(of: p.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        })
+    }
+
+    /// `--test-agents [segundos]`: imprime o que o detector do Antigravity vê, sempre que muda, e sai.
+    static func runIfAsked() {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--test-agents") else { return }
+        let m = AgentMonitor(), end = Date().addingTimeInterval(i + 1 < args.count ? Double(args[i + 1]) ?? 0 : 0)
+        var last: [String]?, times: [Double] = []
+        repeat {
+            let t = Date(), obs = m.scanAntigravity(t) ?? []
+            times.append(Date().timeIntervalSince(t) * 1000)
+            let now = obs.map { "\($0.status) \($0.id) projeto=\($0.project) início=\($0.startedAt.map { Self.iso.string(from: $0) } ?? "-")" }.sorted()
+            if now != last { print(Self.iso.string(from: t), "agy:", m.agCLI, "servidor:", m.agServer, now.isEmpty ? ["(nada)"] : now); fflush(stdout); last = now }
+            if Date() < end { Thread.sleep(forTimeInterval: 1.5) }
+        } while Date() < end
+        print("ms por leitura:", times.map { String(format: "%.1f", $0) }.joined(separator: " "))
+        exit(0)
+    }
+
     private static let agUserMark = Data("\"type\":\"USER_INPUT\"".utf8)
 
     /// Status do último turno de um transcript.jsonl do Antigravity.
@@ -490,6 +562,8 @@ final class AgentMonitor: ObservableObject {
             if status == nil {
                 // última linha completa decide o estado (a que está sendo escrita pode estar cortada)
                 guard let o = json(l), let type = o["type"] as? String else { continue }
+                if type == "CHECKPOINT" || type == "SYSTEM_MESSAGE" { continue }      // não mudam o turno
+                if (o["status"] as? String) == "CANCELED" { return (.aborted, nil, nil) }
                 if type == "PLANNER_RESPONSE", (o["status"] as? String) == "DONE",
                    ((o["tool_calls"] as? [Any])?.isEmpty ?? true) {
                     return (.finished, nil, parseDate(o["created_at"]))

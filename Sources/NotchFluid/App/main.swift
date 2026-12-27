@@ -1,6 +1,7 @@
 import AppKit
 KeyTest.runIfAsked()
 FollowTest.runIfAsked()
+AgentMonitor.runIfAsked()
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

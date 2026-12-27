@@ -386,7 +386,9 @@ final class AgentBridge: ObservableObject {
         if let h = hosts[sid], !h.isTerminated { h.activate(); return }
         let ids: [AgentKind: [String]] = [.claude: ["com.anthropic.claudefordesktop"], .codex: ["com.openai.codex", "com.openai.chat"],
                                           .antigravity: ["com.google.antigravity"], .opencode: ["ai.opencode.desktop"]]
-        for i in ids[kind] ?? [] { if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: i) { NSWorkspace.shared.openApplication(at: u, configuration: .init()); return } }
+        // a conversa do Antigravity pode ser do IDE, do T3 Code ou do terminal (aí não há app certo para abrir)
+        let known = kind == .antigravity ? AntigravityRoot.of(sid).map { $0.app.map { [$0] } ?? [] } : nil
+        for i in known ?? ids[kind] ?? [] { if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: i) { NSWorkspace.shared.openApplication(at: u, configuration: .init()); return } }
     }
 
     /// Fila oficial do Codex: a conversa aberta recebe na hora; fechada, recebe ao ser aberta.

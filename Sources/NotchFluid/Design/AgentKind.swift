@@ -25,7 +25,33 @@ enum AgentKind: String, CaseIterable, Identifiable {
         case .opencode:    return h + "/.local/share/opencode"
         }
     }
-    var isDetected: Bool { FileManager.default.fileExists(atPath: dataPath) }
+    var isDetected: Bool {
+        self == .antigravity ? !AntigravityRoot.all().isEmpty : FileManager.default.fileExists(atPath: dataPath)
+    }
+}
+
+/// O Antigravity grava as conversas numa pasta por origem: app, IDE, `agy` do terminal e apps que o embutem (T3 Code).
+struct AntigravityRoot {
+    let path: String
+    let app: String?          // app em que a conversa vive (nil: terminal ou desconhecido)
+    let cli: Bool             // quem trabalha é o processo `agy`
+
+    static func all() -> [AntigravityRoot] {
+        let fm = FileManager.default, h = NSHomeDirectory(), g = h + "/.gemini/"
+        var out = [AntigravityRoot(path: g + "antigravity", app: "com.google.antigravity", cli: false),
+                   AntigravityRoot(path: g + "antigravity-ide", app: "com.google.antigravity-ide", cli: false),
+                   AntigravityRoot(path: g + "antigravity-cli", app: nil, cli: true),
+                   AntigravityRoot(path: g + "antigravity-acp", app: nil, cli: true)]
+        let t3 = h + "/.t3/userdata/providers/antigravity"
+        for account in (try? fm.contentsOfDirectory(atPath: t3)) ?? [] {
+            out.append(AntigravityRoot(path: t3 + "/" + account + "/antigravity-acp", app: "com.t3tools.t3code", cli: true))
+        }
+        return out.filter { fm.fileExists(atPath: $0.path) }
+    }
+    /// Pasta de origem de uma conversa.
+    static func of(_ conversation: String) -> AntigravityRoot? {
+        all().first { FileManager.default.fileExists(atPath: $0.path + "/brain/" + conversation) }
+    }
 }
 
 enum AgentImages {
