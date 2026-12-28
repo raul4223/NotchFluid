@@ -57,14 +57,26 @@ enum DeviceArt {
         return NSImage(contentsOfFile: ((e?["Bundle"] as? String).map { $0 + "/Contents/Resources/" } ?? icons) + n)
     }
 
+    /// Ícone do modelo exato deste Mac, na cor dele. O sistema registra "modelo@ECOLOR=cor"; sem a cor, vale o do modelo.
     private static func macIcon() -> NSImage? {
         var n = 0
         sysctlbyname("hw.model", nil, &n, nil, 0)
         var b = [CChar](repeating: 0, count: max(n, 1))
         sysctlbyname("hw.model", &b, &n, nil, 0)
-        guard let t = UTType(tag: String(cString: b), tagClass: UTTagClass(rawValue: "com.apple.device-model-code"), conformingTo: nil),
-              !t.isDynamic else { return nil }
-        return NSWorkspace.shared.icon(for: t)
+        let model = String(cString: b)
+        for tag in [macColor().map { "\(model)@ECOLOR=\($0)" }, model].compactMap({ $0 }) {
+            if let t = UTType(tag: tag, tagClass: UTTagClass(rawValue: "com.apple.device-model-code"), conformingTo: nil), !t.isDynamic {
+                return NSWorkspace.shared.icon(for: t)
+            }
+        }
+        return nil
+    }
+
+    private static func macColor() -> String? {
+        typealias Answer = @convention(c) (CFString) -> Unmanaged<CFTypeRef>?
+        guard let h = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_NOW), let s = dlsym(h, "MGCopyAnswer"),
+              let v = unsafeBitCast(s, to: Answer.self)("DeviceEnclosureColor" as CFString)?.takeRetainedValue() else { return nil }
+        return (v as? String) ?? (v as? NSNumber)?.stringValue
     }
 }
 

@@ -141,12 +141,12 @@ final class DeviceBattery: ObservableObject {
             defer { macPrev = (pct, plugged, charging) }
             guard let p = macPrev, Prefs.shared.alertBattery else { return }
             if plugged && !p.plugged {
-                AlertCenter.shared.show(.battery(name: "MacBook", icon: "bolt.fill", percent: pct, detail: L("Na tomada"), low: false))
+                AlertCenter.shared.show(.battery(name: "MacBook", icon: "bolt.fill", percent: pct, detail: L("Na tomada"), low: false, product: DeviceArt.mac))
             } else if plugged, pct >= 100, p.pct < 100 {
-                AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: 100, detail: L("Carga completa"), low: false))
+                AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: 100, detail: L("Carga completa"), low: false, product: DeviceArt.mac))
             } else if !plugged, let lim = [20, 10, 5].first(where: { p.pct > $0 && pct <= $0 }) {
                 AlertCenter.shared.show(.battery(name: "MacBook", icon: "laptopcomputer", percent: pct,
-                                                 detail: lim <= 10 ? L("Conecte o carregador") : L("Bateria fraca"), low: true))
+                                                 detail: lim <= 10 ? L("Conecte o carregador") : L("Bateria fraca"), low: true, product: DeviceArt.mac))
             }
             return
         }
