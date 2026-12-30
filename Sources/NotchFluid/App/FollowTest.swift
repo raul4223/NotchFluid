@@ -4,6 +4,8 @@ import AppKit
 /// `--test-aligner eventos letra saída`: refaz o alinhamento com palavras já ouvidas ("F palavra@tempo …" por linha).
 /// `--test-discard S`: aos S segundos apaga a letra feita pelo app e 5 s depois libera criar de novo; `--test-asking` abre a pergunta.
 /// `--test-editor letra.json`: corrige uma cópia da letra pelo modelo e diz o que mudou (usar com NF_LYRICS_DIR).
+/// `--test-match`: a mesma música em players diferentes usa a mesma letra (pasta temporária própria).
+/// `--test-switch S`: aos S segundos troca entre a letra da pessoa e a da internet.
 /// `--test-edit S`: aos S segundos abre a correção na tela cheia e usa cliques e teclas de verdade, só dentro da janela do app.
 /// `--test-paste A B arquivo`: abre a tela de colar a letra aos A s e usa o texto do arquivo aos B s.
 /// `--test-follow bundle letra idioma duração saída`: ouve de verdade um app que comece a tocar agora (mudo para quem está perto).
@@ -13,6 +15,10 @@ enum FollowTest {
         if let i = a.firstIndex(of: "--test-discard"), i + 1 < a.count, let t = Double(a[i + 1]) {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { LyricsService.shared.discardOwn() }
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 5) { LyricsService.shared.allowOwn() }
+        }
+        if a.contains("--test-match") { match() }
+        if let i = a.firstIndex(of: "--test-switch"), i + 1 < a.count, let t = Double(a[i + 1]) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { LyricsService.shared.switchVersion(); print("troca: minha", LyricsService.shared.own, "tem outra", LyricsService.shared.hasOther); fflush(stdout) }
         }
         if let i = a.firstIndex(of: "--test-editor"), i + 1 < a.count { editor(a[i + 1]) }
         if let i = a.firstIndex(of: "--test-edit"), i + 1 < a.count, let t = Double(a[i + 1]) { DispatchQueue.main.asyncAfter(deadline: .now() + t) { typing() } }
@@ -48,6 +54,40 @@ enum FollowTest {
             try? log.write(toFile: out, atomically: true, encoding: .utf8); exit(0)
         }
         RunLoop.main.run(until: Date().addingTimeInterval(20)); try? (log + "não terminou\n").write(toFile: out, atomically: true, encoding: .utf8); exit(1)
+    }
+    private static func match() -> Never {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nf-match-\(UUID().uuidString)")
+        let store = LearnedLyrics(dir: dir), c = 4 + SpotifyCut.extra
+        var bad = 0
+        func check(_ what: String, _ ok: Bool) { print(ok ? "ok  " : "ERRO", what); if !ok { bad += 1 } }
+        func key(_ t: String, _ a: String, _ d: Double, _ cut: Double? = nil, album: String = "") -> TrackKey { TrackKey(title: t, artist: a, album: album, duration: d, cut: cut) }
+        func line(_ s: String) -> [LyricLine] { [LyricLine(time: 1, text: s)] }
+        let t = "Trapos de Imundícia", all = "Washington Dod, Rodrigo Siqueira, Dom Reality"
+        store.save(line("app"), for: key(t, all, 414.916, c, album: t))
+        let read = { (k: TrackKey) in store.lines(for: k)?.first?.text }
+        check("feita no app do Spotify, tocada na web", read(key(t, all, 419.027301, album: t)) == "app")
+        check("no Apple Music", read(key(t, "Washington Dod, Rodrigo Siqueira & Dom Reality", 418.983, album: t + " - Single")) == "app")
+        check("no Deezer, só o 1º artista", read(key(t, "Washington Dod", 419)) == "app")
+        check("artistas em outra ordem", read(key(t, "Rodrigo Siqueira, Washington Dod", 419)) == "app")
+        check("no app com crossfade desligado", read(key(t, all, 418.983, 0)) == "app")
+        check("no app com crossfade de 9 s", read(key(t, all, 409.916, 9 + SpotifyCut.extra)) == "app")
+        check("outra duração não vale", read(key(t, all, 425.6)) == nil && read(key(t, all, 380)) == nil)
+        check("outra versão não vale", read(key(t + " (Ao Vivo)", all, 419)) == nil && read(key(t, "Outro", 419)) == nil)
+        store.save(line("web"), for: key("Outra", "A e B", 200))
+        check("feita na web, tocada no app", read(key("Outra", "A, B", 195.933, c)) == "web")
+        check("feita na web, em outro serviço a 6 s: não", read(key("Outra", "A, B", 206)) == nil)
+        store.save(line("curta"), for: key("Versões", "A", 180)); store.save(line("longa"), for: key("Versões", "A", 190))
+        check("duas versões guardadas", read(key("Versões", "A", 180.4)) == "curta" && read(key("Versões", "A", 185.933, c)) == "longa")
+        store.save(line("nova"), for: key("Versões", "A", 190)); check("salvar uma não apaga a outra", read(key("Versões", "A", 180)) == "curta" && read(key("Versões", "A", 190)) == "nova")
+        store.choose(mine: true, for: key("Versões", "A", 190)); store.save(line("de novo"), for: key("Versões", "A", 190))
+        check("a escolha continua ao salvar", store.choice(for: key("Versões", "A", 190)) == true && store.choice(for: key("Versões", "A", 180)) == nil)
+        store.forget(key("Versões", "A", 190)); check("esquecer só uma", read(key("Versões", "A", 180)) == "curta" && read(key("Versões", "A", 190)) == nil)
+        check("crossfade nas preferências", SpotifyCut.parse("a=1\naudio.crossfade_v2=true\naudio.crossfade.time_v2=4000\n") == c && SpotifyCut.parse("audio.crossfade_v2=false\naudio.crossfade.time_v2=4000") == 0)
+        check("álbum = música, sem álbum = vídeo", WebMusic.isMusic(title: "x", artist: "y", album: "z") && !WebMusic.isMusic(title: "x", artist: "y", album: ""))
+        let tabs = [("https://www.youtube.com/watch?v=1", "Clipe X - YouTube"), ("https://music.youtube.com/watch?v=2", "Canção Y | YouTube Music"), ("https://evil.com/?open.spotify.com", "Z")]
+        check("aba", !WebMusic.belongs(tabs, to: "Clipe X") && WebMusic.belongs(tabs, to: "Canção Y") && !WebMusic.belongs(tabs, to: "Z"))
+        try? FileManager.default.removeItem(at: dir)
+        print(bad == 0 ? "tudo certo" : "\(bad) erros"); exit(bad == 0 ? 0 : 1)
     }
     private static func editor(_ file: String) -> Never {
         let all = (try? Data(contentsOf: URL(fileURLWithPath: file))).flatMap { try? JSONDecoder().decode([LearnedLyrics.Entry].self, from: $0) } ?? []

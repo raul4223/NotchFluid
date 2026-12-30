@@ -4,10 +4,12 @@ import CryptoKit
 /// Identifica uma música e a versão dela, igual em qualquer serviço: título e artista sem enfeites, tipo de versão
 /// (ao vivo, acústico, remix…) e duração.
 struct TrackKey: Equatable {
-    let base: String, duration: Double
-    static let tolerance = 2.0
+    let base: String, span: TrackSpan
+    var duration: Double { span.duration }
+    private let name: String, kinds: String, artist: String
 
-    init(title: String, artist: String, album: String, duration: Double) {
+    /// `cut`: ver `TrackSpan`.
+    init(title: String, artist: String, album: String, duration: Double, cut: Double? = nil) {
         var t = title
         let main = Self.mainArtist(artist)
         // "Artista - Música", comum em vídeos
@@ -18,12 +20,24 @@ struct TrackKey: Equatable {
         if let r = t.range(of: " - ", options: .backwards), !Self.kinds(in: String(t[r.upperBound...]) + " ").isEmpty || Self.flat(String(t[r.upperBound...])).contains("remaster") {
             t = String(t[..<r.lowerBound])
         }
-        let name = Self.flat(t)
-        base = [name.isEmpty ? Self.flat(title) : name, main, kinds.joined(separator: "+")].joined(separator: "|")
-        self.duration = duration
+        let clean = Self.flat(t)
+        name = clean.isEmpty ? Self.flat(title) : clean
+        self.kinds = kinds.joined(separator: "+"); self.artist = artist
+        base = [name, main, self.kinds].joined(separator: "|")
+        span = TrackSpan(duration: duration, cut: cut)
     }
-    static func == (a: Self, b: Self) -> Bool { a.base == b.base && a.matches(b.duration) }
-    func matches(_ d: Double) -> Bool { abs(duration - d) <= Self.tolerance }
+    static func == (a: Self, b: Self) -> Bool { a.base == b.base && a.span.gap(b.span) != nil }
+
+    /// A mesma música com os artistas em outra ordem ou escritos de outro jeito ("A, B" / "B & A" / "A e B"), como muda
+    /// de um serviço para outro.
+    var aliases: [String] {
+        let list = artist.replacingOccurrences(of: #"(?i)\s*(,|;|&|\+|\s(feat\.?|ft\.?|part\.?|featuring|with|com|x|e|and|y)\s)\s*"#, with: "\n", options: .regularExpression)
+            .split(separator: "\n").map { Self.mainArtist(String($0)) }.filter { !$0.isEmpty }
+        var all = list
+        if list.count > 1 { for j in ["e", "and", "y"] { all.append("\(list[0]) \(j) \(list[1])") } }
+        var seen: Set = [base]
+        return all.map { [name, $0, kinds].joined(separator: "|") }.filter { seen.insert($0).inserted }
+    }
 
     private static func flat(_ s: String) -> String { LyricAligner.split(s).joined(separator: " ") }
     private static func mainArtist(_ a: String) -> String {
@@ -75,6 +89,12 @@ final class LearnedLyrics {
         var edited: Bool? = nil
         /// Letra que a pessoa colou. Sem `times`, ainda falta sincronizar; depois, vale como a corrigida.
         var given: [String]? = nil
+        /// Quanto o app do Spotify cortou da duração / a duração é a inteira. Sem nenhum dos dois (até a 3.9.2) não se sabe
+        /// de que player veio: vale como a do Spotify.
+        var cut: Double? = nil, full: Bool? = nil
+        var span: TrackSpan { TrackSpan(duration: duration, cut: full == true ? nil : cut ?? SpotifyCut.current()) }
+        /// Existe também a sincronizada da internet e a pessoa escolheu: true = a dela, false = a da internet.
+        var mine: Bool? = nil
         var kept: Bool { edited == true || given != nil && until == nil && !times.isEmpty }
     }
     /// 3 = letra completa, na ordem cantada e com o que não estava na original. As da 3.7 (sem formato) são ignoradas e refeitas.
@@ -87,28 +107,38 @@ final class LearnedLyrics {
         self.dir = dir ?? ProcessInfo.processInfo.environment["NF_LYRICS_DIR"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/NotchFluid/Lyrics")
     }
-    private func file(_ k: TrackKey) -> URL {
-        let h = SHA256.hash(data: Data(k.base.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    private func file(_ base: String) -> URL {
+        let h = SHA256.hash(data: Data(base.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return dir.appendingPathComponent(h + ".json")
     }
-    private func entries(_ k: TrackKey) -> [Entry] {
-        (try? Data(contentsOf: file(k))).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+    private func entries(_ f: URL) -> [Entry] {
+        (try? Data(contentsOf: f)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
     }
-    private func closest(_ k: TrackKey) -> Entry? {
-        entries(k).filter { $0.valid && k.matches($0.duration) }.min { abs($0.duration - k.duration) < abs($1.duration - k.duration) }
+    /// Onde está guardada esta música, venha ela de que player vier.
+    private func find(_ k: TrackKey) -> (file: URL, index: Int, entry: Entry)? {
+        for base in [k.base] + k.aliases {
+            let f = file(base)
+            guard FileManager.default.fileExists(atPath: f.path) else { continue }
+            let hits = entries(f).enumerated().compactMap { i, e in e.valid ? k.span.gap(e.span).map { (i, e, $0) } : nil }
+            if let h = hits.min(by: { $0.2 < $1.2 }) { return (f, h.0, h.1) }
+        }
+        return nil
     }
+    private func closest(_ k: TrackKey) -> Entry? { find(k)?.entry }
+    /// Usada agora: sai por último na limpeza.
+    private func touch(_ f: URL) { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: f.path) }
 
     func lines(for k: TrackKey) -> [LyricLine]? {
-        guard k.duration > 0, let e = closest(k), e.until == nil, !e.times.isEmpty, e.times.count == e.lines.count else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file(k).path)      // usada agora: sai por último
+        guard k.duration > 0, let (f, _, e) = find(k), e.until == nil, !e.times.isEmpty, e.times.count == e.lines.count else { return nil }
+        touch(f)
         let ix = e.index?.count == e.lines.count ? e.index! : Array(repeating: 0, count: e.lines.count)
         return e.lines.indices.map { LyricLine(time: e.times[$0], text: e.lines[$0], guessed: ix[$0] < 0 && e.lines[$0] != "♪") }
     }
     /// O começo que já foi ouvido, se a música parou antes do fim e a letra original ainda é a mesma.
     func part(for k: TrackKey, of lyrics: [String]) -> Part? {
-        guard k.duration > 0, let e = closest(k), let u = e.until, let ix = e.index, ix.count == e.times.count, ix.count == e.lines.count,
+        guard k.duration > 0, let (f, _, e) = find(k), let u = e.until, let ix = e.index, ix.count == e.times.count, ix.count == e.lines.count,
               zip(ix, e.lines).allSatisfy({ $0 < 0 || $0 < lyrics.count && lyrics[$0] == $1 }) else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file(k).path)
+        touch(f)
         return Part(items: ix.indices.map { SungLine(index: ix[$0], time: e.times[$0], said: ix[$0] < 0 && e.lines[$0] != "♪" ? e.lines[$0] : nil) }, until: u)
     }
     /// Guarda o que foi ouvido até `until`; na próxima vez o app ouve só o resto. Nunca troca por um pedaço menor.
@@ -138,21 +168,36 @@ final class LearnedLyrics {
     /// Conta a falha sem perder o começo que já estava bom.
     func fail(_ k: TrackKey) {
         var e = closest(k) ?? Entry(duration: k.duration, lines: [], times: [], failures: 0)
-        e.failures += 1; put(e, k)
+        e.duration = k.duration; e.cut = nil; e.full = nil; e.failures += 1; put(e, k)
     }
 
     /// A pessoa apagou a letra desta música: não cria outra até ela pedir (`forget`).
     func reject(_ k: TrackKey) { put(Entry(duration: k.duration, lines: [], times: [], failures: Self.rejected), k) }
     func isRejected(_ k: TrackKey) -> Bool { failures(on: k) >= Self.rejected }
     func forget(_ k: TrackKey) {
-        let rest = entries(k).filter { !k.matches($0.duration) }
-        if rest.isEmpty { try? FileManager.default.removeItem(at: file(k)) } else { try? JSONEncoder().encode(rest).write(to: file(k), options: .atomic) }
+        guard let (f, i, _) = find(k) else { return }
+        var rest = entries(f); rest.remove(at: i)
+        if rest.isEmpty { try? FileManager.default.removeItem(at: f) } else { try? JSONEncoder().encode(rest).write(to: f, options: .atomic) }
     }
 
-    private func put(_ e: Entry, _ k: TrackKey) {
-        let all = entries(k).filter { !k.matches($0.duration) } + [e]
+    /// Entre a letra da pessoa e a sincronizada da internet, qual ela escolheu. nil = não escolheu.
+    func choice(for k: TrackKey) -> Bool? { closest(k)?.mine }
+    func choose(mine: Bool, for k: TrackKey) {
+        guard let (f, i, _) = find(k) else { return }
+        var all = entries(f); all[i].mine = mine
+        try? JSONEncoder().encode(all).write(to: f, options: .atomic)
+    }
+
+    /// Troca só a entrada desta música; outras versões no mesmo arquivo ficam.
+    private func put(_ new: Entry, _ k: TrackKey) {
+        let old = find(k), f = old?.file ?? file(k.base)
+        var e = new, all = entries(f)
+        if k.span.cut == nil { e.full = true } else { e.cut = k.span.cut }
+        if e.mine == nil, e.failures < Self.rejected { e.mine = old?.entry.mine }
+        if let i = old?.index { all.remove(at: i) }
+        all = all.filter { $0.valid || k.span.gap($0.span) == nil } + [e]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(all).write(to: file(k), options: .atomic)
+        try? JSONEncoder().encode(all).write(to: f, options: .atomic)
     }
 
     private func files() -> [(url: URL, date: Date, size: Int)] {

@@ -228,25 +228,28 @@ enum PlaylistSource {
 
     // MARK: YouTube
 
-    /// A aba do YouTube que está tocando.
-    private static func youtubeTab(_ browser: String, title: String) -> (url: URLComponents, id: String, music: Bool)? {
-        guard running(browser) else { return nil }
-        let safari = browser == "com.apple.Safari"
-        // só pede as abas do YouTube; as outras não são lidas
+    /// As abas abertas cujo endereço contém um destes textos; as outras não são lidas. Fora da main.
+    static func tabs(_ bundle: String, containing hosts: [String]) -> [(url: String, title: String)] {
+        guard let browser = owner(bundle), browser != "com.spotify.client", running(browser) else { return [] }
         let out = script("""
         set r to ""
         tell application id "\(browser)"
           repeat with w in windows
             try
-              repeat with t in (tabs of w whose URL contains "youtube.com/watch")
-                set r to r & (URL of t) & tab & (\(safari ? "name" : "title") of t) & linefeed
+              repeat with t in (tabs of w whose \(hosts.map { "URL contains \"\($0)\"" }.joined(separator: " or ")))
+                set r to r & (URL of t) & tab & (\(browser == "com.apple.Safari" ? "name" : "title") of t) & linefeed
               end repeat
             end try
           end repeat
         end tell
         return r
         """) ?? ""
-        let tabs = out.split(separator: "\n").map { $0.split(separator: "\t", maxSplits: 1).map(String.init) }.filter { $0.count == 2 }
+        return out.split(separator: "\n").map { $0.split(separator: "\t", maxSplits: 1).map(String.init) }.filter { $0.count == 2 }.map { ($0[0], $0[1]) }
+    }
+
+    /// A aba do YouTube que está tocando.
+    private static func youtubeTab(_ browser: String, title: String) -> (url: URLComponents, id: String, music: Bool)? {
+        let tabs = tabs(browser, containing: ["youtube.com/watch"]).map { [$0.url, $0.title] }
         let t = tabs.first { !title.isEmpty && $0[1].localizedCaseInsensitiveContains(title) } ?? (tabs.count == 1 ? tabs[0] : nil)
         guard let t, let c = URLComponents(string: t[0]), let host = c.host, host == "youtube.com" || host.hasSuffix(".youtube.com"),
               let id = c.queryItems?.first(where: { $0.name == "v" })?.value, valid(id) else { return nil }

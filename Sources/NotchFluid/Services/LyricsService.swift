@@ -9,7 +9,8 @@ struct LyricLine: Equatable {
 
 /// Busca letras na LRCLIB (lrclib.net — base aberta, gratuita, sem chave). Envia só título/artista/álbum/duração.
 /// Ordem: busca exata (/api/get) → busca aberta (/api/search) escolhendo a duração mais próxima. Se só houver letra
-/// comum, vale a que o app já sincronizou ouvindo (`LearnedLyrics`); a sincronizada da LRCLIB sempre tem preferência.
+/// comum, vale a que o app já sincronizou ouvindo (`LearnedLyrics`), feita em qualquer player. Se a mesma gravação ganhar
+/// uma sincronizada na LRCLIB, ela tem preferência, e a pessoa pode ficar com a dela (`switchVersion`).
 final class LyricsService: ObservableObject {
     static let shared = LyricsService()
     @Published private(set) var lines: [LyricLine] = []
@@ -27,19 +28,23 @@ final class LyricsService: ObservableObject {
     @Published private(set) var pasted = false
     @Published private(set) var waiting = false
     @Published private(set) var unfit = false
+    /// Esta música tem as duas, a da pessoa e a sincronizada da internet: dá para trocar.
+    @Published private(set) var hasOther = false
     /// A música ou a duração acabou de mudar e a resposta certa ainda não chegou (a letra na tela pode ser provisória).
     private(set) var checking = false
 
     private var currentKey = "", currentTrack = TrackKey(title: "", artist: "", album: "", duration: 0), lengthChanges = 0
     private var cache: [String: ([LyricLine], Bool)] = [:], unwrittenKeys = Set<String>(), ownKeys = Set<String>()
+    private var others: [String: [LyricLine]] = [:]      // a sincronizada que não está na tela
     private var task: URLSessionDataTask?, late: DispatchWorkItem?
 
-    func update(title: String, artist: String, album: String, duration: Double) {
+    func update(title: String, artist: String, album: String, duration: Double, cut: Double? = nil) {
         let name = "\(title)|\(artist)"
         // a duração separa versões com o mesmo nome; transmissões ao vivo mudam a duração o tempo todo, por isso o limite
-        let same = currentKey.hasPrefix(name + "|")
-        if same { guard duration > 0, abs(duration - currentTrack.duration) > 3, lengthChanges < 3 else { return }; lengthChanges += 1 } else { lengthChanges = 0 }
-        let key = "\(name)|\(Int(duration.rounded()))", track = TrackKey(title: title, artist: artist, album: album, duration: duration)
+        let same = currentKey.hasPrefix(name + "|"), track = TrackKey(title: title, artist: artist, album: album, duration: duration, cut: cut)
+        // o navegador pode mandar o álbum depois do nome, e ele também diz a versão (ao vivo, acústico)
+        if same { guard duration > 0, abs(duration - currentTrack.duration) > 3 || track.base != currentTrack.base, lengthChanges < 3 else { return }; lengthChanges += 1 } else { lengthChanges = 0 }
+        let key = "\(name)|\(Int(duration.rounded()))|\(track.base)"
         // na troca, o player manda o nome novo com a duração da música anterior e só corrige cerca de 1 s depois
         let stale = !same && duration > 0 && !currentKey.isEmpty && duration == currentTrack.duration
         currentKey = key; currentTrack = track; unwritten = false; checking = false
@@ -50,7 +55,7 @@ final class LyricsService: ObservableObject {
         checking = true
         // só corrigiu a duração: a letra que já está na tela fica até a resposta, para o painel não ir e voltar
         if !same || lines.isEmpty { loading = true; set([], false) }
-        let go = { [weak self] in guard let self else { return }; self.fetch(key, track, title: title, artist: artist, album: album, duration: duration) }
+        let go = { [weak self] in guard let self else { return }; self.fetch(key, track, title: title, artist: artist, album: album, duration: track.span.full) }
         guard stale else { go(); return }
         let w = DispatchWorkItem(block: go)
         late = w; DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
@@ -58,10 +63,10 @@ final class LyricsService: ObservableObject {
 
     private func fetch(_ key: String, _ track: TrackKey, title: String, artist: String, album: String, duration: Double) {
         fetchExact(title: title, artist: artist, album: album, duration: duration) { [weak self] res, instrumental in
-            if let res, res.1 { self?.finish(key, track, res); return }
+            if let res, res.1 { self?.finish(key, track, res, sure: true); return }
             // só letra comum: outra entrada da mesma versão pode ter a sincronizada
-            self?.fetchSearch(title: title, artist: artist, duration: duration, exactly: res == nil ? nil : track) { found, none in
-                self?.finish(key, track, found ?? res ?? ([], false), unwritten: none && res == nil && !instrumental)
+            self?.fetchSearch(title: title, artist: artist, duration: duration, of: track, exactly: res != nil) { found, none, sure in
+                self?.finish(key, track, found ?? res ?? ([], false), sure: sure, unwritten: none && res == nil && !instrumental)
             }
         }
     }
@@ -70,16 +75,23 @@ final class LyricsService: ObservableObject {
     func reset() {
         currentKey = ""
         let p = NowPlayingService.shared
-        update(title: p.title, artist: p.artist, album: p.album, duration: p.duration)
+        update(title: p.title, artist: p.artist, album: p.album, duration: p.duration, cut: p.cut)
     }
 
     /// As letras guardadas foram apagadas.
-    func reload() { cache = [:]; ownKeys = []; reset() }
+    func reload() { cache = [:]; ownKeys = []; others = [:]; reset() }
 
     /// Apaga a letra que o app fez para a música atual; volta a comum, se houver.
     func discardOwn() {
         LearnedLyrics.shared.reject(currentTrack); LyricFollower.shared.drop()
-        cache[currentKey] = nil; ownKeys.remove(currentKey); reset()
+        cache[currentKey] = nil; ownKeys.remove(currentKey); others[currentKey] = nil; reset()
+    }
+    /// Troca entre a letra da pessoa e a sincronizada da internet; a escolha fica guardada para esta música.
+    func switchVersion() {
+        guard let other = others[currentKey], synced else { return }
+        LearnedLyrics.shared.choose(mine: !own, for: currentTrack)
+        if own { ownKeys.remove(currentKey) } else { ownKeys.insert(currentKey) }
+        others[currentKey] = lines; cache[currentKey] = (other, true); set(other, true)
     }
     /// Abre a correção da letra que o app fez para a música atual.
     func edit() { if own { LyricsEditor.shared.open(lines, track: currentTrack, title: NowPlayingService.shared.title) } }
@@ -136,12 +148,16 @@ final class LyricsService: ObservableObject {
         if track == currentTrack, !synced { unwritten = false; cache[currentKey] = (lines, true); ownKeys.insert(currentKey); set(lines, true) }
     }
 
-    private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool), unwritten none: Bool = false) {
+    private func finish(_ key: String, _ track: TrackKey, _ found: ([LyricLine], Bool), sure: Bool = false, unwritten none: Bool = false) {
         DispatchQueue.main.async {
             var r = found
-            self.ownKeys.remove(key)
-            // a corrigida à mão vale até sobre a sincronizada da internet
-            if !r.1 || LearnedLyrics.shared.isEdited(track), let l = LearnedLyrics.shared.lines(for: track) { r = (l, true); self.ownKeys.insert(key) }
+            self.ownKeys.remove(key); self.others[key] = nil
+            if let l = LearnedLyrics.shared.lines(for: track) {
+                // a da internet só passa à frente se for desta gravação (`sure`) e a pessoa não tiver escolhido a dela
+                let mine = !r.1 || (LearnedLyrics.shared.choice(for: track) ?? !sure)
+                if r.1 { self.others[key] = mine ? r.0 : l }
+                if mine { r = (l, true); self.ownKeys.insert(key) }
+            }
             // colada e ainda sem tempo: no lugar da comum, mas não de uma sincronizada
             else if !r.1, let g = LearnedLyrics.shared.given(for: track) { r = (g.map { LyricLine(time: nil, text: $0) }, false) }
             self.cache[key] = r
@@ -159,6 +175,8 @@ final class LyricsService: ObservableObject {
             LyricFollower.log("letra na tela: \(l.count) linhas, tempo \(s), procurando \(loading)")
             withAnimation(Anim.tab) { lines = l; synced = s }
         }
+        let two = s && others[currentKey] != nil
+        if hasOther != two { hasOther = two }
         let mine = s && ownKeys.contains(currentKey), no = !s && !checking && LearnedLyrics.shared.isRejected(currentTrack)
         if own != mine { own = mine }
         let fixed = mine && LearnedLyrics.shared.isEdited(currentTrack)
@@ -212,17 +230,16 @@ final class LyricsService: ObservableObject {
     }
 
     /// `exactly`: aceita só letra sincronizada da mesma música, na mesma versão.
-    private func fetchSearch(title: String, artist: String, duration: Double, exactly track: TrackKey? = nil,
-                             _ done: @escaping (_ found: ([LyricLine], Bool)?, _ none: Bool) -> Void) {
+    private func fetchSearch(title: String, artist: String, duration: Double, of track: TrackKey, exactly: Bool,
+                             _ done: @escaping (_ found: ([LyricLine], Bool)?, _ none: Bool, _ sure: Bool) -> Void) {
         let q = [artist, Self.clean(title)].filter { !$0.isEmpty }.joined(separator: " ")
         request("search", [URLQueryItem(name: "q", value: q)]) { obj, answered in
             let arr = (obj as? [[String: Any]]) ?? []
             // prefere letra sincronizada e duração mais próxima (±15 s quando há duração)
             let best = arr
                 .filter { o in
-                    guard let track else { return true }
-                    let s = { (k: String) in o[k] as? String ?? "" }
-                    return !s("syncedLyrics").isEmpty && TrackKey(title: s("trackName"), artist: s("artistName"), album: s("albumName"), duration: o["duration"] as? Double ?? 0) == track
+                    guard exactly else { return true }
+                    return !(o["syncedLyrics"] as? String ?? "").isEmpty && Self.key(o) == track
                 }
                 .filter { duration <= 0 || abs((($0["duration"] as? Double) ?? 0) - duration) <= 15 }
                 .sorted {
@@ -232,8 +249,13 @@ final class LyricsService: ObservableObject {
                 }
                 .first
             let r = best.flatMap(Self.parse)
-            done(r, answered && r == nil && best == nil)      // achou, mas é instrumental: não é "sem letra"
+            done(r, answered && r == nil && best == nil, r?.1 == true && best.map(Self.key) == track)      // achou, mas é instrumental: não é "sem letra"
         }
+    }
+
+    private static func key(_ o: [String: Any]) -> TrackKey {
+        let s = { (k: String) in o[k] as? String ?? "" }
+        return TrackKey(title: s("trackName"), artist: s("artistName"), album: s("albumName"), duration: o["duration"] as? Double ?? 0)
     }
 
     /// Tira "(Official Video)", "[Lyrics]", "ft. X", "- Topic" etc. dos títulos de vídeo.

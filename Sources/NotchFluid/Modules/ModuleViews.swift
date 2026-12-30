@@ -82,7 +82,7 @@ struct FollowNote: View {
         Group {
             if lyrics.own || follow.shown != nil || lyrics.waiting { mine }
             else if lyrics.declined { HStack(spacing: 14) { AllowLyricsButton(size: size); PasteLyricsButton(size: size) } }
-            else { HStack(spacing: 14) { state; PasteLyricsButton(size: size, other: lyrics.available) } }
+            else { HStack(spacing: 14) { state; SwitchLyricsButton(size: size); PasteLyricsButton(size: size, other: lyrics.available) } }
         }
         .onChange(of: lyrics.own) { _, on in if !on { asking = false } }
     }
@@ -95,6 +95,7 @@ struct FollowNote: View {
                 Button(L("Cancelar")) { asking = false }.foregroundStyle(.white.opacity(0.7))
             } else {
                 if lyrics.waiting { waiting } else { label("waveform", lyrics.pasted ? L("Letra colada por você") : lyrics.corrected ? L("Letra corrigida por você") : L("Beta · letra feita pelo app")) }
+                SwitchLyricsButton(size: size)
                 if lyrics.waiting { PasteLyricsButton(size: size, icon: true) }
                 if lyrics.own {
                     Button { lyrics.edit(); FullscreenPlayer.shared.show() } label: { Image(systemName: "pencil").foregroundStyle(.white.opacity(0.6)).padding(4).contentShape(Rectangle()) }
@@ -123,6 +124,21 @@ struct FollowNote: View {
     }
     private func label(_ icon: String, _ t: String) -> Text {
         Text("\(Image(systemName: icon)) \(t)").font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+    }
+}
+
+/// A música tem a letra da pessoa e a sincronizada da internet: troca uma pela outra.
+struct SwitchLyricsButton: View {
+    var size: CGFloat = 10.5
+    @ObservedObject private var lyrics = LyricsService.shared
+    var body: some View {
+        if lyrics.hasOther {
+            Button { lyrics.switchVersion() } label: {
+                Text("\(Image(systemName: "arrow.left.arrow.right")) \(lyrics.own ? L("Usar a da internet") : L("Usar a minha letra"))").underline()
+                    .font(.system(size: size, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

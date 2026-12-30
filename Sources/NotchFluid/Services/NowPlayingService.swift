@@ -22,6 +22,10 @@ final class NowPlayingService: ObservableObject {
     var rate: Double = 0
     var duration: Double = 0
     var album = ""
+    /// Quanto o app do Spotify corta da duração por causa do crossfade; nil nos outros players.
+    private(set) var cut: Double?
+    /// A identidade da música que está tocando, igual em qualquer player.
+    var key: TrackKey { TrackKey(title: title, artist: artist, album: album, duration: duration, cut: cut) }
     /// Álbum no Apple Music (só o app Música informa).
     private(set) var albumID = ""
     /// Selo do formato que está tocando ("Dolby Atmos", "Lossless"…), quando o player informa.
@@ -48,9 +52,10 @@ final class NowPlayingService: ObservableObject {
         return duration > 0 ? min(max(p, 0), duration) : max(p, 0)
     }
 
-    private static let videoPrefixes = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "company.thebrowser.Browser",
-                                        "com.microsoft.edgemac", "com.brave.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
-                                        "com.apple.QuickTimePlayerX", "com.colliderli.iina", "org.videolan.vlc", "com.apple.TV"]
+    private static let browserPrefixes = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "company.thebrowser.Browser",
+                                          "com.microsoft.edgemac", "com.brave.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+                                          "org.chromium.Chromium", "com.apple.WebKit"]
+    private static let videoPrefixes = ["com.apple.QuickTimePlayerX", "com.colliderli.iina", "org.videolan.vlc", "com.apple.TV"]
     private let queue = DispatchQueue(label: "notchfluid.nowplaying", qos: .utility)
     private var proc: Process?
     private var buffer = Data()
@@ -137,7 +142,6 @@ final class NowPlayingService: ObservableObject {
             bundleID = Bundle(url: URL(fileURLWithPath: app))?.bundleIdentifier ?? ""
             if app != lastApp { icon = NSWorkspace.shared.icon(forFile: app) }
         }
-        let video = Self.videoPrefixes.contains { bundleID.hasPrefix($0) }
         var art: NSImage?
         var color: Color?
         if let b64 = o["artwork"] as? String, !b64.isEmpty, let data = Data(base64Encoded: b64), let img = NSImage(data: data) {
@@ -147,12 +151,15 @@ final class NowPlayingService: ObservableObject {
         let hasTrack = !title.isEmpty
         let album = o["album"] as? String ?? ""
         let duration = (o["duration"] as? Double) ?? 0
+        let browser = Self.browserPrefixes.contains { bundleID.hasPrefix($0) }
+        let cut = bundleID == "com.spotify.client" ? SpotifyCut.current() : nil
         let elapsed = (o["elapsed"] as? Double) ?? 0
         let rate = (o["rate"] as? Double) ?? (playing ? 1 : 0)
         let ts = (o["ts"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()
         // "artwork": "" = a ponte avisou que a mídia atual não tem capa → limpar a capa antiga
         let artSource = art != nil ? o["artwork"] as? String : (o["artwork"] as? String).map { _ in "" }
         DispatchQueue.main.async {
+            let video = browser ? !WebMusic.isMusic(title: title, artist: artist, album: album) : Self.videoPrefixes.contains { bundleID.hasPrefix($0) }
             let sameTrack = self.title == title && self.artist == artist
             if !sameTrack {
                 QueueService.shared.trackChanged(title: title, artist: artist, previous: (self.title, self.artist, self.artwork))
@@ -167,13 +174,18 @@ final class NowPlayingService: ObservableObject {
             if self.isVideo != video { self.isVideo = video }
             if let icon { self.sourceIcon = icon; self.lastApp = app }
             self.setArtwork(art, color, source: artSource, sameTrack: sameTrack)
-            self.album = album; self.duration = duration
+            self.album = album; self.duration = duration; self.cut = cut
             self.albumID = o["albumID"].map { "\($0)" }.flatMap { $0 == "0" ? nil : $0 } ?? ""
             self.anchorElapsed = elapsed; self.anchorDate = ts; self.rate = rate
             NotificationCenter.default.post(name: .nfPlayback, object: nil)
-            LyricsService.shared.update(title: title, artist: artist, album: album, duration: duration)
+            LyricsService.shared.update(title: title, artist: artist, album: album, duration: duration, cut: cut)
             LyricFollower.shared.update()               // depois da letra: precisa valer para a mesma música
             self.updateActive()
+            guard browser, video, hasTrack else { return }
+            WebMusic.checkTab(bundleID, title: title, artist: artist) {     // sem álbum: a aba ainda pode ser de um serviço de música
+                guard self.title == title, self.artist == artist, self.sourceBundleID == bundleID, self.isVideo else { return }
+                self.isVideo = false; LyricFollower.shared.update()
+            }
         }
     }
 

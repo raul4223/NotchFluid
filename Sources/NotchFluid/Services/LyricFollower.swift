@@ -84,13 +84,13 @@ final class LyricFollower: ObservableObject {
     func update() {
         let p = NowPlayingService.shared, l = LyricsService.shared, prefs = Prefs.shared
         let wanted = prefs.lyricFollow && prefs.onlineLyrics && p.hasTrack && !p.isVideo && !l.checking && !l.synced && (l.available || l.unwritten) && (60...900).contains(p.duration)
-        let key = TrackKey(title: p.title, artist: p.artist, album: p.album, duration: p.duration), pos = p.position()
+        let key = p.key, pos = p.position()
         if let d = draftKey, d != key { clearDraft() }
         if session != nil, !wanted { Self.log("para: não quer mais; faixa \(p.hasTrack) letra \(l.available) sinc \(l.synced) dur \(p.duration)") }
         guard wanted else { end(); part = nil; if shown != nil { shown = nil }; partKey = nil; schedule(); setStatus(.idle); return }
         if session != nil, !relaxed { end() }
         if let s = session {
-            if s.key == key {
+            if s.key == key, s.bundle == p.sourceBundleID {
                 // pausado, o player pode informar a posição errada (até zero): vale a nossa até voltar a tocar
                 if !p.isPlaying { doubt = nil; s.anchor(s.position(), playing: false); return }
                 if abs(s.position() - pos) < 2.5 { doubt = nil; s.anchor(pos, playing: true); return }
@@ -121,7 +121,7 @@ final class LyricFollower: ObservableObject {
             // confere de novo: a música pode ter mudado enquanto isso
             let p = NowPlayingService.shared, l = LyricsService.shared
             guard self.session == nil, p.isPlaying, l.available || l.unwritten, !l.synced, l.lines.map(\.text) == lines, self.canStart(at: p.position() - 3),
-                  TrackKey(title: p.title, artist: p.artist, album: p.album, duration: p.duration) == key else { return }
+                  p.key == key, p.sourceBundleID == bundle else { return }
             let s = FollowSession(key: key, lines: lines, locale: locale, bundle: bundle, given: LearnedLyrics.shared.given(for: key) != nil)
             if lines.isEmpty {
                 self.draftKey = key; self.draft = self.part?.items.map { $0.text([]) } ?? []
@@ -256,7 +256,7 @@ final class LyricFollower: ObservableObject {
 
 /// Uma música sendo ouvida.
 final class FollowSession: @unchecked Sendable {
-    let key: TrackKey
+    let key: TrackKey, bundle: String
     private(set) var lines: [String]
     let locale: Locale
     /// A letra foi colada pela pessoa: completa, então nada do que se ouve fora dela entra.
@@ -278,7 +278,7 @@ final class FollowSession: @unchecked Sendable {
     private var setup: Task<Void, Never>?, results: Task<Void, Never>?
 
     init(key: TrackKey, lines: [String], locale: Locale, bundle: String, mute: Bool = false, given: Bool = false) {
-        self.given = given; self.key = key; self.lines = lines; self.locale = locale
+        self.given = given; self.key = key; self.bundle = bundle; self.lines = lines; self.locale = locale
         aligner = LyricAligner(lines: lines)
         tap = PlayerTap(bundle: bundle, mute: mute) { [weak self] b in
             guard let self else { return }

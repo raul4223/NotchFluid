@@ -74,6 +74,8 @@ final class PlayerTap {
         guard !bundle.isEmpty, AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &size) == noErr, size > 0 else { return [] }
         var l = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(sys, &a, 0, nil, &size, &l) == noErr else { return [] }
-        return l.filter { let b = (get($0, kAudioProcessPropertyBundleID, "" as CFString) as String?) ?? ""; return b == bundle || b.hasPrefix(bundle + ".") }
+        // o som das páginas do Safari sai por um processo do WebKit, não por um dele
+        let names = bundle.hasPrefix("com.apple.Safari") ? [bundle, "com.apple.WebKit"] : [bundle]
+        return l.filter { let b = (get($0, kAudioProcessPropertyBundleID, "" as CFString) as String?) ?? ""; return names.contains { b == $0 || b.hasPrefix($0 + ".") } }
     }
 }
